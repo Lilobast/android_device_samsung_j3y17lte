@@ -47,6 +47,21 @@ PRODUCT_PACKAGES += \
     audio.r_submix.default \
     audio.usb.default
 
+# AOSP libraries the stock vendor HALs link against but nothing in the
+# LineageOS system pulls in (found with scripts/19-missing-libs.sh)
+PRODUCT_PACKAGES += \
+    android.hardware.nfc@1.0 \
+    android.hardware.nfc@1.1 \
+    android.hardware.radio@1.0 \
+    android.hardware.radio@1.1 \
+    android.hardware.radio@1.2 \
+    android.hardware.radio.deprecated@1.0 \
+    android.hardware.usb@1.0 \
+    android.hardware.usb@1.1 \
+    android.hardware.wifi.hostapd@1.0 \
+    libaudioroute \
+    libxml2
+
 # Camera
 PRODUCT_PACKAGES += \
     Snap

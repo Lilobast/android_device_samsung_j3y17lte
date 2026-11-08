@@ -1,0 +1,2 @@
+Bring-up runs permissive (androidboot.selinux=permissive). Policy rules will be added
+here from the stock vendor_file_contexts / sepolicy during Stage 5.

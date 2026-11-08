@@ -1,0 +1,115 @@
+# Copyright (C) 2026 The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Samsung Galaxy J3 2017 (SM-J330F/FN/G), Exynos 7570.
+# 32-bit userspace + arm64 kernel, no vendor partition (/system/vendor).
+# The stock Pie /system/vendor HAL services are reused (see proprietary-files.txt).
+
+DEVICE_PATH := device/samsung/j3y17lte
+
+# Platform
+BOARD_VENDOR := samsung
+TARGET_BOARD_PLATFORM := exynos5
+TARGET_SOC := exynos7570
+TARGET_BOOTLOADER_BOARD_NAME := universal7570
+TARGET_NO_BOOTLOADER := true
+TARGET_NO_RADIOIMAGE := true
+
+# Architecture (stock abilist: armeabi-v7a,armeabi only)
+TARGET_ARCH := arm
+TARGET_ARCH_VARIANT := armv8-a
+TARGET_CPU_ABI := armeabi-v7a
+TARGET_CPU_ABI2 := armeabi
+TARGET_CPU_VARIANT := cortex-a53
+TARGET_USES_64_BIT_BINDER := true
+
+# Kernel (3.18.91, same base as stock J330FNXXS4CUD5)
+TARGET_KERNEL_SOURCE := kernel/samsung/exynos7570
+TARGET_KERNEL_CONFIG := exynos7570-j3y17lte_defconfig
+TARGET_KERNEL_ARCH := arm64
+TARGET_KERNEL_HEADER_ARCH := arm64
+TARGET_KERNEL_CROSS_COMPILE_PREFIX := aarch64-linux-android-
+BOARD_KERNEL_IMAGE_NAME := Image
+BOARD_KERNEL_BASE := 0x10000000
+BOARD_KERNEL_PAGESIZE := 2048
+BOARD_KERNEL_CMDLINE := androidboot.selinux=permissive
+BOARD_MKBOOTIMG_ARGS := --kernel_offset 0x00008000 --ramdisk_offset 0x01000000 --tags_offset 0x00000100
+# Samsung DT image (dtbh) appended as a separate section + SEANDROIDENFORCE footer
+BOARD_CUSTOM_BOOTIMG_MK := hardware/samsung/mkbootimg.mk
+BOARD_KERNEL_SEPARATED_DT := true
+TARGET_CUSTOM_DTBTOOL := dtbhtoolExynos
+
+# Partitions (from J3Y17LTE PIT)
+BOARD_BOOTIMAGE_PARTITION_SIZE     := 33554432
+BOARD_RECOVERYIMAGE_PARTITION_SIZE := 39845888
+BOARD_SYSTEMIMAGE_PARTITION_SIZE   := 2885681152
+BOARD_CACHEIMAGE_PARTITION_SIZE    := 209715200
+BOARD_USERDATAIMAGE_PARTITION_SIZE := 12314476544
+BOARD_CACHEIMAGE_FILE_SYSTEM_TYPE  := ext4
+BOARD_FLASH_BLOCK_SIZE := 131072
+TARGET_USERIMAGES_USE_EXT4 := true
+TARGET_USERIMAGES_USE_F2FS := true
+TARGET_USES_MKE2FS := true
+TARGET_EXFAT_DRIVER := sdfat
+# No vendor partition: vendor files live in /system/vendor
+TARGET_COPY_OUT_VENDOR := system/vendor
+
+# Init / fstab
+TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/rootdir/etc/recovery.fstab
+TARGET_RECOVERY_PIXEL_FORMAT := "ABGR_8888"
+BOARD_HAS_DOWNLOAD_MODE := true
+
+# Treble-style HAL setup on a non-Treble device
+DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/configs/vintf/manifest.xml
+DEVICE_MATRIX_FILE := $(DEVICE_PATH)/configs/vintf/compatibility_matrix.xml
+PRODUCT_FULL_TREBLE_OVERRIDE := false
+BOARD_VNDK_RUNTIME_DISABLE := true
+
+# Graphics (stock HWC2/gralloc HIDL services)
+TARGET_USES_HWC2 := true
+NUM_FRAMEBUFFER_SURFACE_BUFFERS := 3
+OVERRIDE_RS_DRIVER := libRSDriverArm.so
+
+# Audio / Bluetooth / Wi-Fi: provided by the stock vendor HAL services.
+# Bluetooth on (SCSC mx140 via stock android.hardware.bluetooth@1.0-service)
+BOARD_HAVE_BLUETOOTH := true
+BOARD_BLUETOOTH_BDROID_BUILDCFG_INCLUDE_DIR := $(DEVICE_PATH)/bluetooth
+# Wi-Fi: framework only; wpa_supplicant/hostapd/wifi HAL come from stock vendor
+WPA_SUPPLICANT_VERSION := VER_0_8_X
+WIFI_DRIVER_FW_PATH_PARAM := "/sys/module/scsc_wlan/parameters/firmware_path"
+
+# RIL: stock vendor rild + libsec-ril (HIDL radio 1.2)
+BOARD_PROVIDES_RILD := true
+BOARD_PROVIDES_LIBRIL := true
+ENABLE_VENDOR_RIL_SERVICE := true
+
+# Charger
+BOARD_CHARGER_ENABLE_SUSPEND := true
+BOARD_CHARGING_MODE_BOOTING_LPM := /sys/class/power_supply/battery/batt_lp_charging
+
+# Lineage hardware
+BOARD_HARDWARE_CLASS += hardware/samsung/lineagehw
+
+# Properties
+TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
+BOARD_PROPERTY_OVERRIDES_SPLIT_ENABLED := true
+
+# SELinux: permissive for bring-up (see BOARD_KERNEL_CMDLINE)
+BOARD_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy
+SELINUX_IGNORE_NEVERALLOWS := true
+
+# Verified boot off (Samsung bootloader, no AVB)
+BOARD_AVB_ENABLE := false
+
+# Recovery (TWRP builds from the same tree)
+ifeq ($(RECOVERY_VARIANT),twrp)
+TW_THEME := portrait_hdpi
+TW_BRIGHTNESS_PATH := "/sys/class/backlight/panel/brightness"
+TW_MAX_BRIGHTNESS := 255
+TW_NO_REBOOT_BOOTLOADER := true
+TW_HAS_DOWNLOAD_MODE := true
+TW_EXCLUDE_SUPERSU := true
+TW_INCLUDE_NTFS_3G := true
+endif
+
+-include vendor/samsung/j3y17lte/BoardConfigVendor.mk

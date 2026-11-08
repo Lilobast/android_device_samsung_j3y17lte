@@ -1,0 +1,9 @@
+#ifndef _BDROID_BUILDCFG_H
+#define _BDROID_BUILDCFG_H
+
+#define BTM_DEF_LOCAL_NAME "Galaxy J3 (2017)"
+/* SCSC mx140 */
+#define BLE_VND_INCLUDED TRUE
+#define BTA_AV_SINK_INCLUDED FALSE
+
+#endif

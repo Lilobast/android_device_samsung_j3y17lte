@@ -1,0 +1,69 @@
+# Copyright (C) 2026 The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+
+LOCAL_PATH := device/samsung/j3y17lte
+
+# Launched with O (stock went N -> O -> P); 32-bit only
+PRODUCT_SHIPPING_API_LEVEL := 24
+$(call inherit-product, $(SRC_TARGET_DIR)/product/languages_full.mk)
+
+# Screen
+TARGET_SCREEN_HEIGHT := 1280
+TARGET_SCREEN_WIDTH := 720
+PRODUCT_AAPT_CONFIG := normal
+PRODUCT_AAPT_PREF_CONFIG := xhdpi
+PRODUCT_AAPT_PREBUILT_DPI := xhdpi hdpi
+
+# Overlays
+DEVICE_PACKAGE_OVERLAYS += $(LOCAL_PATH)/overlay
+
+# Ramdisk (adapted from the stock J330FNXXS4CUD5 boot image)
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/rootdir/etc/fstab.samsungexynos7570:$(TARGET_COPY_OUT_RAMDISK)/fstab.samsungexynos7570 \
+    $(LOCAL_PATH)/rootdir/etc/init.samsungexynos7570.rc:$(TARGET_COPY_OUT_RAMDISK)/init.samsungexynos7570.rc \
+    $(LOCAL_PATH)/rootdir/etc/init.samsungexynos7570.usb.rc:$(TARGET_COPY_OUT_RAMDISK)/init.samsungexynos7570.usb.rc \
+    $(LOCAL_PATH)/rootdir/etc/init.baseband.rc:$(TARGET_COPY_OUT_RAMDISK)/init.baseband.rc \
+    $(LOCAL_PATH)/rootdir/etc/ueventd.samsungexynos7570.rc:$(TARGET_COPY_OUT_RAMDISK)/ueventd.samsungexynos7570.rc
+
+# Stock system-side init scripts for RIL/GPS (moved to vendor)
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/configs/init/init.rilchip.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.rilchip.rc \
+    $(LOCAL_PATH)/configs/init/init.rilcommon.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.rilcommon.rc \
+    $(LOCAL_PATH)/configs/init/init.gpscommon.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.gpscommon.rc
+
+# Permissions not shipped by the stock vendor
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.camera.flash-autofocus.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.flash-autofocus.xml \
+    frameworks/native/data/etc/android.hardware.camera.front.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.front.xml \
+    frameworks/native/data/etc/android.hardware.wifi.direct.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.wifi.direct.xml \
+    frameworks/native/data/etc/android.software.midi.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.midi.xml
+
+# Keylayout (capacitive back / recents)
+PRODUCT_COPY_FILES +=     $(LOCAL_PATH)/configs/keylayout/sec_touchkey.kl:system/usr/keylayout/sec_touchkey.kl
+
+# Audio: stock HAL; Bluetooth A2DP module from AOSP
+PRODUCT_PACKAGES += \
+    audio.a2dp.default \
+    audio.r_submix.default \
+    audio.usb.default
+
+# Camera
+PRODUCT_PACKAGES += \
+    Snap
+
+# Lineage: touch/keys
+PRODUCT_PACKAGES += \
+    lineage.touch@1.0-service.samsung
+
+# Wi-Fi (framework side; HAL/supplicant come from stock vendor)
+PRODUCT_PACKAGES += \
+    libwpa_client \
+    wificond \
+    wifilogd
+
+# Charger
+PRODUCT_PACKAGES += \
+    charger_res_images
+
+# Proprietary files
+$(call inherit-product, vendor/samsung/j3y17lte/j3y17lte-vendor.mk)

@@ -1,0 +1,34 @@
+# Display (720x1280, 5.0")
+ro.sf.lcd_density=320
+ro.opengles.version=196609
+debug.hwc.nodirtyregion=1
+debug.hwc.otf=1
+debug.hwc.winupdate=1
+debug.sf.disable_backpressure=1
+
+# Dalvik (2 GB RAM)
+dalvik.vm.heapstartsize=8m
+dalvik.vm.heapgrowthlimit=128m
+dalvik.vm.heapsize=512m
+dalvik.vm.heaptargetutilization=0.75
+dalvik.vm.heapminfree=512k
+dalvik.vm.heapmaxfree=8m
+
+# RIL (stock vendor rild + Samsung RIL, dual SIM aware)
+rild.libargs=-d /dev/umts_ipc0
+vendor.sec.rild.libpath=/vendor/lib/libsec-ril.so
+vendor.sec.rild.libpath2=/vendor/lib/libsec-ril-dsds.so
+exynos.ril.modempath=/dev/block/mmcblk0p5
+exynos.ril.nvpath=/efs/
+ro.telephony.default_network=9
+telephony.lteOnCdmaDevice=0
+keyguard.no_require_sim=true
+
+# Wi-Fi (SCSC mx140)
+wifi.interface=wlan0
+wifi.direct.interface=p2p0
+
+# Chipset
+ro.arch=exynos7570
+ro.hardware.chipname=exynos7570
+ro.hdcp2.rx=tz

@@ -552,9 +552,3 @@ lib/vendor.samsung_slsi.hardware.configstore@1.0.so
 # --- Samsung system data ---
 etc/floating_feature.xml
 etc/restart_radio_process.sh
-cameradata/ThemeShot/MaskInfo_v3_download.conf
-cameradata/camera-feature.xml
-cameradata/face_mean.obj
-cameradata/preloadfilters/Tex/com.thundersoft.ucamera.filter.tex_libmaplefilter.png
-cameradata/preloadfilters/Tex/com.thundersoft.ucamera.filter.tex_libnostalgiafilter.png
-cameradata/preloadfilters/internal_filter.xml

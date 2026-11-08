@@ -19,11 +19,11 @@ DEVICE_PACKAGE_OVERLAYS += $(LOCAL_PATH)/overlay
 
 # Ramdisk (adapted from the stock J330FNXXS4CUD5 boot image)
 PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/rootdir/etc/fstab.samsungexynos7570:$(TARGET_COPY_OUT_RAMDISK)/fstab.samsungexynos7570 \
-    $(LOCAL_PATH)/rootdir/etc/init.samsungexynos7570.rc:$(TARGET_COPY_OUT_RAMDISK)/init.samsungexynos7570.rc \
-    $(LOCAL_PATH)/rootdir/etc/init.samsungexynos7570.usb.rc:$(TARGET_COPY_OUT_RAMDISK)/init.samsungexynos7570.usb.rc \
-    $(LOCAL_PATH)/rootdir/etc/init.baseband.rc:$(TARGET_COPY_OUT_RAMDISK)/init.baseband.rc \
-    $(LOCAL_PATH)/rootdir/etc/ueventd.samsungexynos7570.rc:$(TARGET_COPY_OUT_RAMDISK)/ueventd.samsungexynos7570.rc
+    $(LOCAL_PATH)/rootdir/etc/fstab.samsungexynos7570:root/fstab.samsungexynos7570 \
+    $(LOCAL_PATH)/rootdir/etc/init.samsungexynos7570.rc:root/init.samsungexynos7570.rc \
+    $(LOCAL_PATH)/rootdir/etc/init.samsungexynos7570.usb.rc:root/init.samsungexynos7570.usb.rc \
+    $(LOCAL_PATH)/rootdir/etc/init.baseband.rc:root/init.baseband.rc \
+    $(LOCAL_PATH)/rootdir/etc/ueventd.samsungexynos7570.rc:root/ueventd.samsungexynos7570.rc
 
 # Stock system-side init scripts for RIL/GPS (moved to vendor)
 PRODUCT_COPY_FILES += \

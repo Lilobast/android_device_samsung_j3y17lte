@@ -67,7 +67,12 @@ PRODUCT_PACKAGES += \
 
 # Bring-up: expose adb over USB from first boot (authorization stays on;
 # pre-authorize the PC by putting its adbkey.pub into /data/misc/adb/adb_keys).
-PRODUCT_DEFAULT_PROPERTY_OVERRIDES +=     persist.sys.usb.config=mtp,adb
+PRODUCT_DEFAULT_PROPERTY_OVERRIDES += persist.sys.usb.config=mtp,adb
+# Authorize the build PC's adb key via /adb_keys in the ramdisk (only if the file exists)
+J3_ADB_KEYS := $(LOCAL_PATH)/adb_keys
+ifneq ($(wildcard $(J3_ADB_KEYS)),)
+PRODUCT_ADB_KEYS := $(J3_ADB_KEYS)
+endif
 
 # Proprietary files
 $(call inherit-product, vendor/samsung/j3y17lte/j3y17lte-vendor.mk)

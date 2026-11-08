@@ -1,7 +1,12 @@
-# mount point  fstype  device
-/system   ext4  /dev/block/platform/13540000.dwmmc0/by-name/SYSTEM
-/cache    ext4  /dev/block/platform/13540000.dwmmc0/by-name/CACHE
-/data     ext4  /dev/block/platform/13540000.dwmmc0/by-name/USERDATA  length=-16384
-/efs      ext4  /dev/block/platform/13540000.dwmmc0/by-name/EFS
-/boot     emmc  /dev/block/platform/13540000.dwmmc0/by-name/BOOT
-/recovery emmc  /dev/block/platform/13540000.dwmmc0/by-name/RECOVERY
+# Android fstab (v2) for recovery / OTA tools
+#<src>                                                  <mnt_point>  <type>  <mnt_flags and options>                     <fs_mgr_flags>
+/dev/block/platform/13540000.dwmmc0/by-name/SYSTEM      /system      ext4    ro,errors=panic                             wait
+/dev/block/platform/13540000.dwmmc0/by-name/CACHE       /cache       ext4    nosuid,nodev,noatime,noauto_da_alloc        wait,check
+/dev/block/platform/13540000.dwmmc0/by-name/USERDATA    /data        ext4    nosuid,nodev,noatime,noauto_da_alloc        wait,check,length=-16384
+/dev/block/platform/13540000.dwmmc0/by-name/EFS         /efs         ext4    nosuid,nodev,noatime                        wait,check
+/dev/block/platform/13540000.dwmmc0/by-name/BOOT        /boot        emmc    defaults                                    defaults
+/dev/block/platform/13540000.dwmmc0/by-name/RECOVERY    /recovery    emmc    defaults                                    defaults
+
+# Removable storage
+/devices/13560000.dwmmc2/mmc_host/mmc*                  auto         auto    defaults                                    voldmanaged=sdcard1:auto
+/devices/13600000.usb/13600000.dwc3*                    auto         auto    defaults                                    voldmanaged=usb:auto

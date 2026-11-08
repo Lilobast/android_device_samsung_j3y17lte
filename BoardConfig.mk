@@ -38,6 +38,8 @@ BOARD_MKBOOTIMG_ARGS := --kernel_offset 0x00008000 --ramdisk_offset 0x01000000 -
 BOARD_CUSTOM_BOOTIMG_MK := hardware/samsung/mkbootimg.mk
 BOARD_KERNEL_SEPARATED_DT := true
 TARGET_CUSTOM_DTBTOOL := dtbhtoolExynos
+# DTBH values verified against the stock boot.img dt section (v2, 0x50a6/0x217584da)
+TARGET_SPECIFIC_HEADER_PATH := $(DEVICE_PATH)/include
 
 # Partitions (from J3Y17LTE PIT)
 BOARD_BOOTIMAGE_PARTITION_SIZE     := 33554432

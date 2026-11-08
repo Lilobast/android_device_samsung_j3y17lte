@@ -65,9 +65,9 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     charger_res_images
 
-# Bring-up only: adb on from first boot without authorization (screen may be black).
-# Remove before any release build.
-PRODUCT_DEFAULT_PROPERTY_OVERRIDES +=     persist.sys.usb.config=mtp,adb     ro.adb.secure=0
+# Bring-up: expose adb over USB from first boot (authorization stays on;
+# pre-authorize the PC by putting its adbkey.pub into /data/misc/adb/adb_keys).
+PRODUCT_DEFAULT_PROPERTY_OVERRIDES +=     persist.sys.usb.config=mtp,adb
 
 # Proprietary files
 $(call inherit-product, vendor/samsung/j3y17lte/j3y17lte-vendor.mk)

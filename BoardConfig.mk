@@ -109,7 +109,9 @@ TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
 BOARD_PROPERTY_OVERRIDES_SPLIT_ENABLED := true
 
 # SELinux: permissive for bring-up (see BOARD_KERNEL_CMDLINE)
-BOARD_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy
+BOARD_SEPOLICY_DIRS += \
+    $(DEVICE_PATH)/sepolicy \
+    $(DEVICE_PATH)/sepolicy/ported
 SELINUX_IGNORE_NEVERALLOWS := true
 
 # Verified boot off (Samsung bootloader, no AVB)

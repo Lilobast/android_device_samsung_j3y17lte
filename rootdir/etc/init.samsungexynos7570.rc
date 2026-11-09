@@ -561,7 +561,7 @@ service prepare_param /system/bin/prepare_param.sh /dev/block/platform/13540000.
     class core
     user root
     group root
-    seclabel u:r:prepare_param:s0
+    # seclabel u:r:prepare_param:s0  # TODO(sepolicy): domain not defined in our policy yet
     oneshot
 
 # umount service
@@ -590,7 +590,7 @@ service swapon /sbin/sswap -s -f 1024
     class core
     user root
     group root
-    seclabel u:r:sswap:s0
+    # seclabel u:r:sswap:s0  # TODO(sepolicy): domain not defined in our policy yet
     oneshot
 
 # TEEGris tzdaemon

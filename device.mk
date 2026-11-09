@@ -59,8 +59,8 @@ PRODUCT_PACKAGES += \
     android.hardware.usb@1.0 \
     android.hardware.usb@1.1 \
     android.hardware.wifi.hostapd@1.0 \
-    libaudioroute \
     libxml2
+# (libaudioroute comes from stock: the Samsung audio HAL needs audio_route_get_mixer_ctl)
 
 # Camera
 PRODUCT_PACKAGES += \

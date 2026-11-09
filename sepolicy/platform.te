@@ -1,0 +1,9 @@
+# Exynos OMX (MFC) asks the power HAL for boosts and reads the MFC node name
+allow mediacodec hal_power_hwservice:hwservice_manager find;
+allow mediacodec hal_power_default:binder call;
+allow mediacodec sysfs:file r_file_perms;
+
+# Known harmless noise
+dontaudit netd self:capability sys_module;
+dontaudit netd kernel:system module_request;
+dontaudit webview_zygote zygote:unix_dgram_socket write;

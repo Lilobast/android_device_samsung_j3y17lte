@@ -34,6 +34,9 @@ on init
     chown bluetooth bluetooth /sys/module/scsc_bt/parameters/bluetooth_address	
 
 on post-fs-data
+    # /data/nfc may have been created before the NFC stack existed (wrong label)
+    mkdir /data/nfc 0770 nfc nfc
+    restorecon_recursive /data/nfc
 # Log data folder
     # mkdir /data/log 0771 radio system
 

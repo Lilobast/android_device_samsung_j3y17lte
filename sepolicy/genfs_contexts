@@ -1,0 +1,2 @@
+# Battery / charger power_supply nodes (Samsung sec_battery) for healthd / health HAL
+genfscon sysfs /devices/battery/power_supply u:object_r:sysfs_batteryinfo:s0

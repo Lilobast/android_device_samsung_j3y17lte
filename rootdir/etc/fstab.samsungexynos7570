@@ -15,3 +15,6 @@
 /dev/block/platform/13540000.dwmmc0/by-name/HIDDEN          /preload    ext4    defaults    voldmanaged=preload:auto
 /devices/13560000.dwmmc2/mmc_host/mmc*    			auto    vfat    defaults    voldmanaged=sdcard:auto
 /devices/13600000.usb/13600000.dwc3*			        auto    auto    defaults    voldmanaged=usb:auto
+
+# ZRAM (1 GB compressed swap; stock used /sbin/sswap -s -f 1024)
+/dev/block/zram0				none		swap      defaults                                                                          zramsize=1073741824

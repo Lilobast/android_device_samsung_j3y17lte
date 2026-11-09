@@ -161,7 +161,8 @@ on post-fs-data
     setprop sys.blowfish.loaded true
 
 on boot
-# SSWAP
+# zram swap (1 GB, like stock sswap -s -f 1024)
+    swapon_all /fstab.samsungexynos7570
     write /proc/sys/vm/swappiness 130
 
     # Resampling Latency valule
@@ -585,13 +586,8 @@ on property:persist.sys.storage_preload=0
 on property:ro.SecEDS.enable=false
     stop TvoutService_C
 
-# SSWAP
-service swapon /sbin/sswap -s -f 1024
-    class core
-    user root
-    group root
-    # seclabel u:r:sswap:s0  # TODO(sepolicy): domain not defined in our policy yet
-    oneshot
+# SSWAP: stock used Samsung's /sbin/sswap (not in this ramdisk); zram is set up
+# from the fstab instead (swapon_all on boot).
 
 # TEEGris tzdaemon
 service tz_service /vendor/bin/tzdaemon

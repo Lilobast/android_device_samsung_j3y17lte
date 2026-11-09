@@ -1,0 +1,8 @@
+# Stock Samsung OMX (Exynos MFC codecs) service. Replaces both stock rc files: the _slsi one
+# uses the Samsung-only group "m2mscaler" (rejected by init); "graphics" owns /dev/m2m1shot_scaler1.
+service vendor.media.omx /vendor/bin/hw/android.hardware.media.omx@1.0-service
+    class main
+    user mediacodec
+    group camera drmrpc mediadrm graphics
+    ioprio rt 4
+    writepid /dev/cpuset/foreground/tasks

@@ -30,7 +30,8 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/init/init.rilchip.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.rilchip.rc \
     $(LOCAL_PATH)/configs/init/init.rilcommon.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.rilcommon.rc \
     $(LOCAL_PATH)/configs/init/init.gpscommon.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.gpscommon.rc \
-    $(LOCAL_PATH)/configs/init/android.hardware.sensors@1.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/android.hardware.sensors@1.0-service.rc
+    $(LOCAL_PATH)/configs/init/android.hardware.sensors@1.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/android.hardware.sensors@1.0-service.rc \
+    $(LOCAL_PATH)/configs/init/android.hardware.media.omx@1.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/android.hardware.media.omx@1.0-service.rc
 
 # Permissions not shipped by the stock vendor
 PRODUCT_COPY_FILES += \

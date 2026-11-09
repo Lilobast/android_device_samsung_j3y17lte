@@ -93,6 +93,13 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     charger_res_images
 
+# NFC (Samsung S3NRN81 via the stock sec.android.hardware.nfc@1.1-service HAL)
+PRODUCT_PACKAGES += \
+    com.android.nfc_extras \
+    NfcNci \
+    Tag
+# (NFC permission xmls and libnfc-sec-vendor.conf come from the stock vendor; libnfc-nci.conf from stock /system/etc)
+
 # Bring-up: expose adb over USB from first boot (authorization stays on;
 # pre-authorize the PC by putting its adbkey.pub into /data/misc/adb/adb_keys).
 PRODUCT_DEFAULT_PROPERTY_OVERRIDES += persist.sys.usb.config=mtp,adb

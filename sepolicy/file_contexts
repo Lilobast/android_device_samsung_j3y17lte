@@ -1,2 +1,6 @@
 # NFC stack storage (NFA_STORAGE in libnfc-nci.conf)
 /data/nfc(/.*)?		u:object_r:nfc_data_file:s0
+# TEEgris storage (tzdaemon); stock labelled it in Samsung's system file_contexts
+/data/tee(/.*)?		u:object_r:sec_tee_data_file:s0
+# rild runtime data (same as the exynos7570 community tree)
+/data/misc/radio(/.*)?	u:object_r:radio_data_file:s0

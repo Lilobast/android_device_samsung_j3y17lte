@@ -34,6 +34,8 @@ on init
     chown bluetooth bluetooth /sys/module/scsc_bt/parameters/bluetooth_address	
 
 on post-fs-data
+    # created by AOSP init.rc before sepolicy labelled it; relabel installs made before that
+    restorecon /data/misc/radio
 # Log data folder
     # mkdir /data/log 0771 radio system
 
@@ -154,6 +156,7 @@ on post-fs-data
 
 # TEEGRIS service
     mkdir /data/tee 0700 system system
+    restorecon /data/tee
     mkdir /efs/tee 0700 system system
     mkdir /dev/socket/iwt 0770 system system
     mkdir /dev/socket/iwt/ca 0770 system system

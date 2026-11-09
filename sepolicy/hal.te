@@ -22,3 +22,13 @@ allow tzdaemon efs_file:dir search;
 
 # Stock policy limits rild's packet_socket ioctls to SIOCGIFHWADDR / SIOCGIFINDEX
 allowxperm rild self:packet_socket ioctl { 0x8906 0x8933 };
+
+# /data/misc/radio
+allow rild radio_data_file:dir rw_dir_perms;
+allow rild radio_data_file:file create_file_perms;
+
+# Harmless probes: Settings memory page, vold scanning /efs, Wi-Fi reading the kernel log
+dontaudit system_app proc_pagetypeinfo:file r_file_perms;
+dontaudit system_app sysfs_zram:dir search;
+dontaudit vold efs_file:dir r_dir_perms;
+dontaudit system_server kernel:system syslog_read;

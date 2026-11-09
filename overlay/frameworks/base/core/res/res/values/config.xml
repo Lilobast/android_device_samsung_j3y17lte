@@ -24,9 +24,7 @@
     <bool name="config_dozeAfterScreenOff">true</bool>
     <bool name="config_supportAutoRotation">true</bool>
 
-    <!-- Hardware keys: home, back, recents (capacitive) -->
-    <integer name="config_deviceHardwareKeys">67</integer>
-    <integer name="config_deviceHardwareWakeKeys">1</integer>
+    <!-- Hardware keys (home, back, recents): configured in overlay/lineage-sdk -->
     <bool name="config_showNavigationBar">false</bool>
 
     <!-- Telephony: dual SIM capable model variants -->

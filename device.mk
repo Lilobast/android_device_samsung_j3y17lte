@@ -102,14 +102,9 @@ PRODUCT_PACKAGES += \
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/nfc/libnfc-nci.conf:system/etc/libnfc-nci.conf
 
-# Bring-up: expose adb over USB from first boot (authorization stays on;
-# pre-authorize the PC by putting its adbkey.pub into /data/misc/adb/adb_keys).
-PRODUCT_DEFAULT_PROPERTY_OVERRIDES += persist.sys.usb.config=mtp,adb
-# Authorize the build PC's adb key via /adb_keys in the ramdisk (only if the file exists)
-J3_ADB_KEYS := $(LOCAL_PATH)/adb_keys
-ifneq ($(wildcard $(J3_ADB_KEYS)),)
-PRODUCT_ADB_KEYS := $(J3_ADB_KEYS)
-endif
+# USB: MTP by default (without a default config the gadget stays "none" and Windows reports code 43).
+# adb is off until the user enables USB debugging in Developer options.
+PRODUCT_DEFAULT_PROPERTY_OVERRIDES += persist.sys.usb.config=mtp
 
 # Proprietary files
 $(call inherit-product, vendor/samsung/j3y17lte/j3y17lte-vendor.mk)

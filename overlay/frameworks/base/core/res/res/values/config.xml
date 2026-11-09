@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Brightness range of the panel -->
-    <integer name="config_screenBrightnessSettingMinimum">2</integer>
-    <integer name="config_screenBrightnessDim">2</integer>
+    <!-- Brightness range of the panel (stock Samsung values; below ~10 the backlight turns off) -->
+    <integer name="config_screenBrightnessSettingMinimum">10</integer>
+    <integer name="config_screenBrightnessSettingMaximum">255</integer>
+    <integer name="config_screenBrightnessSettingDefault">102</integer>
+    <integer name="config_screenBrightnessDim">10</integer>
+    <integer name="config_screenBrightnessDoze">10</integer>
     <bool name="config_automatic_brightness_available">false</bool>
 
     <!-- Wi-Fi interfaces (SCSC) -->

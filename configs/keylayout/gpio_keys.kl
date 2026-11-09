@@ -1,0 +1,5 @@
+# Physical keys (gpio_keys): volume and the home button.
+# HOME has WAKE so pressing it turns the screen on, like stock.
+key 114   VOLUME_DOWN
+key 115   VOLUME_UP
+key 172   HOME              WAKE

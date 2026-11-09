@@ -1,0 +1,9 @@
+# Stock Samsung rc files (init.samsungexynos7570.rc, init.baseband.rc, init.vendor.rilchip.rc)
+allow init sysfs:file { open write setattr };              # sec_key/wakeup_keys, uart_sel, cmd, file, raw_data
+allow init sysfs_net:file { open write };                  # rmnet rps_cpus
+allow init sysfs_bluetooth_writable:file setattr;          # scsc_bt parameters
+allow init block_device:lnk_file setattr;                  # by-name links chown'ed by the stock rc
+allow init socket_device:sock_file { create setattr };     # sap_uim_socket1 (rild)
+allow init efs_file:dir mounton;                           # offline charging mounts /efs
+allow init tmpfs:lnk_file create;                          # /mnt/sdcard style links
+dontaudit init kernel:system module_request;

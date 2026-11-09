@@ -1,0 +1,4 @@
+# SCSC (mx140) Wi-Fi/BT driver creates a debug node in devtmpfs at boot
+allow kernel device:dir { write add_name };
+allow kernel device:chr_file { create setattr };
+allow kernel self:capability mknod;

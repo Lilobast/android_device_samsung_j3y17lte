@@ -34,7 +34,7 @@ KERNEL_TOOLCHAIN := $(shell pwd)/prebuilts/gcc/$(HOST_OS)-x86/aarch64/aarch64-li
 BOARD_KERNEL_IMAGE_NAME := Image
 BOARD_KERNEL_BASE := 0x10000000
 BOARD_KERNEL_PAGESIZE := 2048
-BOARD_KERNEL_CMDLINE := androidboot.selinux=permissive
+BOARD_KERNEL_CMDLINE :=
 BOARD_MKBOOTIMG_ARGS := --kernel_offset 0x00008000 --ramdisk_offset 0x01000000 --tags_offset 0x00000100
 # Samsung DT image (dtbh) appended as a separate section + SEANDROIDENFORCE footer
 BOARD_CUSTOM_BOOTIMG_MK := hardware/samsung/mkbootimg.mk
@@ -108,7 +108,7 @@ BOARD_HARDWARE_CLASS += hardware/samsung/lineagehw
 TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
 BOARD_PROPERTY_OVERRIDES_SPLIT_ENABLED := true
 
-# SELinux: permissive for bring-up (see BOARD_KERNEL_CMDLINE)
+# SELinux: enforcing (policy = sepolicy/ported + sepolicy/*.te)
 BOARD_SEPOLICY_DIRS += \
     $(DEVICE_PATH)/sepolicy \
     $(DEVICE_PATH)/sepolicy/ported

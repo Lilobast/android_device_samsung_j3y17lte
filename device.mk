@@ -76,6 +76,11 @@ PRODUCT_PACKAGES += \
     wificond \
     wifilogd
 
+# Shims for stock vendor blobs
+PRODUCT_PACKAGES += \
+    libshim_omx \
+    libshim_wpa
+
 # Charger
 PRODUCT_PACKAGES += \
     charger_res_images

@@ -62,6 +62,7 @@ PRODUCT_PACKAGES += \
     android.hardware.radio.deprecated@1.0 \
     android.hardware.usb@1.0 \
     android.hardware.usb@1.1 \
+    android.hardware.usb@1.0-service.basic \
     android.hardware.wifi.hostapd@1.0 \
     libxml2
 # (libaudioroute comes from stock: the Samsung audio HAL needs audio_route_get_mixer_ctl)

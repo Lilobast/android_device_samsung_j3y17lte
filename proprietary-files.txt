@@ -584,3 +584,5 @@ tee/startup.tzar:vendor/tee/startup.tzar
 # --- Samsung system data ---
 etc/floating_feature.xml
 etc/restart_radio_process.sh
+etc/mixer_paths.xml
+etc/mixer_gains.xml

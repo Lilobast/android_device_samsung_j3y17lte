@@ -39,7 +39,9 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.software.midi.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.midi.xml
 
 # Keylayout (capacitive back / recents)
-PRODUCT_COPY_FILES +=     $(LOCAL_PATH)/configs/keylayout/sec_touchkey.kl:system/usr/keylayout/sec_touchkey.kl
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/configs/keylayout/sec_touchkey.kl:system/usr/keylayout/sec_touchkey.kl \
+    $(LOCAL_PATH)/configs/keylayout/gpio_keys.kl:system/usr/keylayout/gpio_keys.kl
 
 # Audio: stock HAL; Bluetooth A2DP module from AOSP
 PRODUCT_PACKAGES += \
@@ -62,8 +64,11 @@ PRODUCT_PACKAGES += \
     libxml2
 # (libaudioroute comes from stock: the Samsung audio HAL needs audio_route_get_mixer_ctl)
 
-# Camera
+# Camera: AOSP legacy provider service loading the stock camera.universal7570
+# module (stock relies on Samsung's own cameraserver instead)
 PRODUCT_PACKAGES += \
+    android.hardware.camera.provider@2.4-impl \
+    android.hardware.camera.provider@2.4-service \
     Snap
 
 # Lineage: touch/keys
@@ -78,6 +83,7 @@ PRODUCT_PACKAGES += \
 
 # Shims for stock vendor blobs
 PRODUCT_PACKAGES += \
+    libshim_audio \
     libshim_omx \
     libshim_wpa
 

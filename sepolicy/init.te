@@ -1,6 +1,6 @@
 # Stock Samsung rc files (init.samsungexynos7570.rc, init.baseband.rc, init.vendor.rilchip.rc)
 allow init sysfs:file setattr;                             # chown/chmod of uart_sel, tsp cmd, sensor raw_data
-allow init sysfs_sec_key:file { open write };              # wakeup_keys (Home key wakes the screen)
+allow init sysfs_sec_key:file { open write setattr };      # wakeup_keys (Home key wakes the screen)
 allow init sysfs_net:file { open write };                  # rmnet rps_cpus
 allow init sysfs_bluetooth_writable:file setattr;          # scsc_bt parameters
 allow init block_device:lnk_file setattr;                  # by-name links chown'ed by the stock rc

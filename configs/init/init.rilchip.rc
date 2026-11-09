@@ -25,7 +25,7 @@ service VC-daemon /system/bin/vcd
     user root
     group system
     disabled
-    seclabel u:r:vcd:s0
+    # seclabel u:r:vcd:s0  # TODO(sepolicy): domain not defined in our policy yet
 
 on property:telephony.lteOnCdmaDevice=1
     start VC-daemon

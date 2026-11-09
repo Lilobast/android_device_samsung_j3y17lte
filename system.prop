@@ -32,3 +32,6 @@ wifi.direct.interface=p2p0
 ro.arch=exynos7570
 ro.hardware.chipname=exynos7570
 ro.hdcp2.rx=tz
+
+# Camera: the external (USB) camera provider probes V4L2 nodes and panics this kernel
+ro.vendor.camera.external.disable=true

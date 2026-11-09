@@ -98,7 +98,9 @@ PRODUCT_PACKAGES += \
     com.android.nfc_extras \
     NfcNci \
     Tag
-# (NFC permission xmls and libnfc-sec-vendor.conf come from the stock vendor; libnfc-nci.conf from stock /system/etc)
+# (NFC permission xmls and libnfc-sec-vendor.conf come from the stock vendor)
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/configs/nfc/libnfc-nci.conf:system/etc/libnfc-nci.conf
 
 # Bring-up: expose adb over USB from first boot (authorization stays on;
 # pre-authorize the PC by putting its adbkey.pub into /data/misc/adb/adb_keys).

@@ -1,0 +1,8 @@
+# Stock Samsung sensors HAL service, plus the "input" group: the stock sensor module
+# reads /dev/input/event* (root:input 0660) for the accelerometer and proximity sensor.
+service vendor.sensors-hal-1-0 /vendor/bin/hw/android.hardware.sensors@1.0-service
+    class hal
+    user system
+    group system input wakelock
+    capabilities BLOCK_SUSPEND
+    rlimit rtprio 10 10

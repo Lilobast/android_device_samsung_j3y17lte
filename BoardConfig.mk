@@ -112,7 +112,7 @@ BOARD_PROPERTY_OVERRIDES_SPLIT_ENABLED := true
 BOARD_SEPOLICY_DIRS += \
     $(DEVICE_PATH)/sepolicy \
     $(DEVICE_PATH)/sepolicy/ported
-SELINUX_IGNORE_NEVERALLOWS := true
+# SELINUX_IGNORE_NEVERALLOWS := true  (not allowed in user builds)
 
 # Verified boot off (Samsung bootloader, no AVB)
 BOARD_AVB_ENABLE := false

@@ -1,0 +1,2 @@
+# NFC stack storage (NFA_STORAGE in libnfc-nci.conf)
+/data/nfc(/.*)?		u:object_r:nfc_data_file:s0

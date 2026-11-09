@@ -1,3 +1,4 @@
+# Samsung factory/diag daemons (smdexe, diagexe, vcd) removed: not shipped in this ROM.
 # Copyright (C) 2012 The Android Open Source Project
 #
 # IMPORTANT: Do not create world writable files or directories.
@@ -8,27 +9,11 @@ on property:persist.sys.cpboot=disable
     stop ril-daemon
     stop cpboot-daemon
 
-service SMD-daemon /system/bin/smdexe
-    class main
-    user root
-    group system radio inet net_raw
 
 # DIAG
-service DIAG-daemon /system/bin/diagexe
-    class main
-    user root
-    group system radio inet net_raw sdcard_rw sdcard_r media_rw
 
 # LSI CDMA project daemon support dun function
-service VC-daemon /system/bin/vcd
-    class main
-    user root
-    group system
-    disabled
-    # seclabel u:r:vcd:s0  # TODO(sepolicy): domain not defined in our policy yet
 
-on property:telephony.lteOnCdmaDevice=1
-    start VC-daemon
 
 on early-boot
 # Assign TCP buffer thresholds to be ceiling value of technology maximums

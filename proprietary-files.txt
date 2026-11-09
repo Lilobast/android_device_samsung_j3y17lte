@@ -596,5 +596,4 @@ etc/floating_feature.xml
 etc/restart_radio_process.sh
 etc/mixer_paths.xml
 etc/mixer_gains.xml
-etc/libnfc-nci.conf
 etc/nfcee_access.xml

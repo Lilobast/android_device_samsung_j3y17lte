@@ -35,3 +35,7 @@ ro.hdcp2.rx=tz
 
 # Camera: the external (USB) camera provider probes V4L2 nodes and panics this kernel
 ro.vendor.camera.external.disable=true
+
+# SIM slots: SM-J330FN is single SIM (stock framework set this; drives ds_detect, multisim config,
+# and stops the second rild). Dual-SIM variants (J330F/DS) would need 2.
+ro.multisim.simslotcount=1

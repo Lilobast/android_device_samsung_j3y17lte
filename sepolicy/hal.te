@@ -14,3 +14,8 @@ allow tzdaemon tee_file:dir r_dir_perms;
 allow vndservicemanager hal_graphics_composer_default:dir search;
 allow vndservicemanager hal_graphics_composer_default:file r_file_perms;
 allow vndservicemanager hal_graphics_composer_default:process getattr;
+
+# Stock HALs open their own files under /efs (labelled per subdir); they need to cross /efs itself.
+allow hal_audio_default efs_file:dir search;
+allow hal_health_default efs_file:dir search;
+allow tzdaemon efs_file:dir search;

@@ -533,19 +533,17 @@ service watchdogd /sbin/watchdogd 10 20
     class core
     seclabel u:r:watchdogd:s0
 	
-service lpm /system/bin/lpm
-    class sec-charger
+# Offline charging (LPM): the bootloader sets ro.bootmode=charger, init triggers "on charger".
+# Stock ran Samsung's /system/bin/lpm here; use the standard Android charger instead.
+service charger /sbin/charger
+    class charger
     critical
+    seclabel u:r:charger:s0
 
-# LPM
-on property:ro.bootmode=charger
-    mount ext4 /dev/block/platform/13540000.dwmmc0/by-name/SYSTEM /system wait ro
-
-on property:ro.bootmode=charger
+on charger
+    # stock LPM also mounted EFS (battery calibration data)
     wait /dev/block/platform/13540000.dwmmc0/by-name/EFS
-    check_fs /dev/block/platform/13540000.dwmmc0/by-name/EFS ext4
     mount ext4 /dev/block/platform/13540000.dwmmc0/by-name/EFS /efs nosuid nodev noatime noauto_da_alloc,discard,journal_async_commit
-    class_start sec-charger
 
 on property:ro.multisim.simslotcount=1
     setprop persist.radio.multisim.config ss

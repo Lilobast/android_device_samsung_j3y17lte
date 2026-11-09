@@ -50,7 +50,8 @@
 # mscalers
 /dev/video50              0660   media      graphics
 /dev/video51              0660   media      graphics
-/dev/m2m1shot_scaler0     0660   cameraserver m2mscaler
+# stock: m2mscaler (Samsung-only group)
+/dev/m2m1shot_scaler0     0660   cameraserver camera
 /dev/m2m1shot_scaler1     0660   media      graphics
 
 /dev/video55              0666   system     graphics
@@ -114,7 +115,8 @@
 /dev/umts*                0660   system     radio
 /dev/umts_csd             0660   system     loop_radio
 /dev/smd4                 0660   system     radio
-/dev/umts_ciq*            0660   system     bridge_rw
+# stock: bridge_rw (Samsung-only group)
+/dev/umts_ciq*            0660   system     radio
 
 # SIPC RIL
 /dev/umts_boot0           0660   radio      radio

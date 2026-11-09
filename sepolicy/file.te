@@ -1,0 +1,2 @@
+# Samsung sec_key sysfs node; init writes wakeup_keys at boot
+type sysfs_sec_key, sysfs_type, fs_type;

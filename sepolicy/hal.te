@@ -19,3 +19,6 @@ allow vndservicemanager hal_graphics_composer_default:process getattr;
 allow hal_audio_default efs_file:dir search;
 allow hal_health_default efs_file:dir search;
 allow tzdaemon efs_file:dir search;
+
+# Stock policy limits rild's packet_socket ioctls to SIOCGIFHWADDR / SIOCGIFINDEX
+allowxperm rild self:packet_socket ioctl { 0x8906 0x8933 };

@@ -74,6 +74,10 @@ TARGET_USES_HWC2 := true
 NUM_FRAMEBUFFER_SURFACE_BUFFERS := 3
 OVERRIDE_RS_DRIVER := libRSDriverArm.so
 
+# Audio: use the stock XML policy (/vendor/etc/audio_policy_configuration.xml).
+# Without this Pie falls back to a built-in 44.1 kHz default the codec rejects.
+USE_XML_AUDIO_POLICY_CONF := 1
+
 # Audio / Bluetooth / Wi-Fi: provided by the stock vendor HAL services.
 # Bluetooth on (SCSC mx140 via stock android.hardware.bluetooth@1.0-service)
 BOARD_HAVE_BLUETOOTH := true

@@ -1,7 +1,7 @@
 // LiveDisplay HAL for the j3y17lte TD4100 panel.
-// Only IDisplayModes: the panel's mDNIe presets (sysfs mdnie/mode).
-// The j3y17 mDNIe table has no scr_info, so sensorRGB (color calibration)
-// would overwrite the register address byte of the first panel command.
+// IDisplayModes: the panel mDNIe presets (sysfs mdnie/mode).
+// IDisplayColorCalibration: panel R/G/B gain (TD4100 C8h) through the
+// kernel mdnie rgb_gain node, used by LiveDisplay for color temperature.
 cc_binary {
     name: "vendor.lineage.livedisplay@2.0-service.j3y17lte",
     defaults: ["hidl_defaults"],
@@ -9,6 +9,7 @@ cc_binary {
     relative_install_path: "hw",
     init_rc: ["vendor.lineage.livedisplay@2.0-service.j3y17lte.rc"],
     srcs: [
+        "DisplayColorCalibration.cpp",
         "DisplayModes.cpp",
         "service.cpp",
     ],

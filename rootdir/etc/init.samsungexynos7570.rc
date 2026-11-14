@@ -165,6 +165,10 @@ on post-fs-data
 
 on boot
 # zram swap (1 GB, like stock sswap -s -f 1024)
+    # lz4: faster than the default lzo on the A53 cores; one stream per core.
+    # (must be set before swapon_all writes disksize)
+    write /sys/block/zram0/comp_algorithm lz4
+    write /sys/block/zram0/max_comp_streams 4
     swapon_all /fstab.samsungexynos7570
     write /proc/sys/vm/swappiness 130
 

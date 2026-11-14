@@ -8,9 +8,9 @@ init_daemon_domain(hal_lineage_livedisplay_j3y17lte)
 # /sys/class/mdnie/mdnie -> /sys/devices/14800000.dsim/lcd/panel/mdnie
 allow hal_lineage_livedisplay_j3y17lte sysfs:dir search;
 allow hal_lineage_livedisplay_j3y17lte sysfs:lnk_file read;
-allow hal_lineage_livedisplay_j3y17lte sysfs_lcd_writable:dir search;   # .../lcd/panel
-allow hal_lineage_livedisplay_j3y17lte sysfs_mdnie_writable:dir search;
-allow hal_lineage_livedisplay_j3y17lte sysfs_mdnie_writable:file rw_file_perms;
+# (stock file_contexts labels the whole panel dir, mdnie included, sysfs_lcd_writable)
+allow hal_lineage_livedisplay_j3y17lte sysfs_lcd_writable:dir search;
+allow hal_lineage_livedisplay_j3y17lte sysfs_lcd_writable:file rw_file_perms;
 
 # Saved default mode
 allow hal_lineage_livedisplay_j3y17lte livedisplay_vendor_data_file:dir rw_dir_perms;

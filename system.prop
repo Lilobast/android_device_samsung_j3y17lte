@@ -5,6 +5,9 @@ debug.hwc.nodirtyregion=1
 debug.hwc.otf=1
 debug.hwc.winupdate=1
 debug.sf.disable_backpressure=1
+# HWUI: the OpenGL pipeline is faster than SkiaGL on the Mali-T720
+# (DevCheck scroll test: median frame 19 ms vs 26 ms, janky 73% vs 89%)
+debug.hwui.renderer=opengl
 
 # Dalvik (2 GB RAM)
 dalvik.vm.heapstartsize=8m

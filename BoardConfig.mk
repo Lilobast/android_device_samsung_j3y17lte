@@ -104,6 +104,9 @@ TARGET_LD_SHIM_LIBS += \
 # Lineage hardware
 BOARD_HARDWARE_CLASS += hardware/samsung/lineagehw
 
+# Vendor blobs are from the stock J330FNXXS4CUD5 firmware (2021-04-01 patch level)
+VENDOR_SECURITY_PATCH := 2021-04-01
+
 # Properties
 TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
 BOARD_PROPERTY_OVERRIDES_SPLIT_ENABLED := true

@@ -4,3 +4,6 @@
 /data/tee(/.*)?		u:object_r:sec_tee_data_file:s0
 # rild runtime data (same as the exynos7570 community tree)
 /data/misc/radio(/.*)?	u:object_r:radio_data_file:s0
+# LiveDisplay HAL
+/(vendor|system/vendor)/bin/hw/vendor\.lineage\.livedisplay@2\.0-service\.j3y17lte	u:object_r:hal_lineage_livedisplay_j3y17lte_exec:s0
+/data/vendor/display(/.*)?	u:object_r:livedisplay_vendor_data_file:s0

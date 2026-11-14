@@ -1,0 +1,16 @@
+# LiveDisplay HAL (display modes via the panel mDNIe presets)
+type hal_lineage_livedisplay_j3y17lte, domain;
+hal_server_domain(hal_lineage_livedisplay_j3y17lte, hal_lineage_livedisplay)
+
+type hal_lineage_livedisplay_j3y17lte_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(hal_lineage_livedisplay_j3y17lte)
+
+# /sys/class/mdnie/mdnie -> /sys/devices/14800000.dsim/lcd/panel/mdnie
+allow hal_lineage_livedisplay_j3y17lte sysfs:dir search;
+allow hal_lineage_livedisplay_j3y17lte sysfs:lnk_file read;
+allow hal_lineage_livedisplay_j3y17lte sysfs_mdnie_writable:dir search;
+allow hal_lineage_livedisplay_j3y17lte sysfs_mdnie_writable:file rw_file_perms;
+
+# Saved default mode
+allow hal_lineage_livedisplay_j3y17lte livedisplay_vendor_data_file:dir rw_dir_perms;
+allow hal_lineage_livedisplay_j3y17lte livedisplay_vendor_data_file:file create_file_perms;

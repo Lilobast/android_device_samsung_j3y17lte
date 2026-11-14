@@ -45,6 +45,10 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/keylayout/sec_touchkey.kl:system/usr/keylayout/sec_touchkey.kl \
     $(LOCAL_PATH)/configs/keylayout/gpio_keys.kl:system/usr/keylayout/gpio_keys.kl
 
+# Media codecs: stock list with the MFC 1080p60 decode limits (configs/media)
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/configs/media/media_codecs.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs.xml
+
 # Audio: stock HAL; Bluetooth A2DP module from AOSP
 PRODUCT_PACKAGES += \
     audio.a2dp.default \
@@ -77,6 +81,10 @@ PRODUCT_PACKAGES += \
 # Lineage: touch/keys
 PRODUCT_PACKAGES += \
     lineage.touch@1.0-service.samsung
+
+# LiveDisplay: panel mDNIe display modes (livedisplay/)
+PRODUCT_PACKAGES += \
+    vendor.lineage.livedisplay@2.0-service.j3y17lte
 
 # Wi-Fi (framework side; HAL/supplicant come from stock vendor)
 PRODUCT_PACKAGES += \

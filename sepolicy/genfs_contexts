@@ -3,3 +3,5 @@ genfscon sysfs /devices/battery/power_supply u:object_r:sysfs_batteryinfo:s0
 genfscon sysfs /devices/10510000.speedy/i2c-4/4-0000/s2mpu06-charger/power_supply u:object_r:sysfs_batteryinfo:s0
 genfscon sysfs /devices/10510000.speedy/i2c-4/4-0000/s2mpu06-fuelgauge/power_supply u:object_r:sysfs_batteryinfo:s0
 genfscon sysfs /devices/virtual/sec/sec_key u:object_r:sysfs_sec_key:s0
+# mDNIe controls (stock rc chowns mode/scenario/night_mode/accessibility to system)
+genfscon sysfs /devices/14800000.dsim/lcd/panel/mdnie u:object_r:sysfs_mdnie_writable:s0

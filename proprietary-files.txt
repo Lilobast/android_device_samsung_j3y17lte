@@ -97,7 +97,6 @@ vendor/etc/init/wifi.rc
 vendor/etc/init/wifi_slsi.rc
 vendor/etc/init/wsm-service.rc
 vendor/etc/libnfc-sec-vendor.conf
-vendor/etc/media_codecs.xml
 vendor/etc/media_codecs_google_audio.xml
 vendor/etc/media_codecs_google_telephony.xml
 vendor/etc/media_codecs_google_video.xml

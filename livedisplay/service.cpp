@@ -8,16 +8,19 @@
 #include <android-base/logging.h>
 #include <hidl/HidlTransportSupport.h>
 
+#include "DisplayColorCalibration.h"
 #include "DisplayModes.h"
 
 using ::android::OK;
 using ::android::sp;
 using ::android::hardware::configureRpcThreadpool;
 using ::android::hardware::joinRpcThreadpool;
+using ::vendor::lineage::livedisplay::V2_0::j3y17lte::DisplayColorCalibration;
 using ::vendor::lineage::livedisplay::V2_0::j3y17lte::DisplayModes;
 
 int main() {
     sp<DisplayModes> displayModes = new DisplayModes();
+    sp<DisplayColorCalibration> colorCalibration = new DisplayColorCalibration();
 
     configureRpcThreadpool(1, true /*callerWillJoin*/);
 
@@ -28,6 +31,15 @@ int main() {
     }
     if (displayModes->registerAsService() != OK) {
         LOG(ERROR) << "Could not register IDisplayModes.";
+        return 1;
+    }
+
+    // Same rule as above: always register what the manifest declares.
+    if (!colorCalibration->isSupported()) {
+        LOG(ERROR) << "mDNIe rgb_gain node is not accessible; color calibration will fail.";
+    }
+    if (colorCalibration->registerAsService() != OK) {
+        LOG(ERROR) << "Could not register IDisplayColorCalibration.";
         return 1;
     }
 

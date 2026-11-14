@@ -21,9 +21,10 @@ int main() {
 
     configureRpcThreadpool(1, true /*callerWillJoin*/);
 
+    // Register even if the node is not accessible: the manifest declares this
+    // service, and LineageHardwareService blocks boot waiting for it.
     if (!displayModes->isSupported()) {
-        LOG(ERROR) << "mDNIe mode node is not accessible, exiting.";
-        return 1;
+        LOG(ERROR) << "mDNIe mode node is not accessible; display modes will fail.";
     }
     if (displayModes->registerAsService() != OK) {
         LOG(ERROR) << "Could not register IDisplayModes.";

@@ -7,17 +7,14 @@ import init.gps.rc
 import atrace.rc
 
 on early-init
-    mkdir /efs 0771 radio system
     mount debugfs /sys/kernel/debug /sys/kernel/debug
 
 on init
 	start watchdogd
 	
-    mkdir /preload 0771 system system
 
     # See storage config details at http://source.android.com/tech/storage/
     mkdir /mnt/shell/emulated 0700 shell shell
-    mkdir /storage/emulated 0555 root root
 
     # Support legacy paths
     symlink /sdcard /mnt/sdcard
@@ -26,7 +23,6 @@ on init
 
     #export SECONDARY_STORAGE /storage/extSdCard
 
-    symlink /data/app /factory
     symlink /dev/block/platform/13540000.dwmmc0/by-name/STEADY /dev/block/steady
     symlink /dev/block/platform/13540000.dwmmc0/by-name/PERSISTENT /dev/block/persistent
 	

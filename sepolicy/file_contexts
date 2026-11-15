@@ -10,3 +10,5 @@
 
 # R packs the non-SAR root (monolithic file_contexts.bin) into system.img; plat policy has no label for it
 /file_contexts\.bin        u:object_r:file_contexts_file:s0
+/preload                   u:object_r:rootfs:s0
+/factory                   u:object_r:rootfs:s0

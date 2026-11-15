@@ -61,6 +61,9 @@ TARGET_USES_MKE2FS := true
 TARGET_EXFAT_DRIVER := sdfat
 # No vendor partition: vendor files live in /system/vendor
 TARGET_COPY_OUT_VENDOR := system/vendor
+# R: / is the read-only system image (root layout), so init can no longer mkdir/symlink there
+BOARD_ROOT_EXTRA_FOLDERS := efs cpefs preload
+BOARD_ROOT_EXTRA_SYMLINKS := /data/app:/factory
 
 # Init / fstab
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/rootdir/etc/recovery.fstab

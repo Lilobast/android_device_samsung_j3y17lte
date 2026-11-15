@@ -90,7 +90,6 @@ PRODUCT_PACKAGES += \
 
 # Wi-Fi (framework side; HAL/supplicant come from stock vendor)
 PRODUCT_PACKAGES += \
-    libwpa_client \
     wificond \
     wifilogd
 

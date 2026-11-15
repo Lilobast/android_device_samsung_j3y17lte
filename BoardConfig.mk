@@ -116,6 +116,8 @@ TARGET_FLATTEN_APEX := true
 
 # Stock /system libs (PRODUCT_COPY_FILES) intentionally replace some AOSP module outputs
 BUILD_BROKEN_DUP_RULES := true
+# Stock prebuilt modules (e.g. libril) do not list their DT_NEEDED libs
+BUILD_BROKEN_PREBUILT_ELF_FILES := true
 
 # SELinux: enforcing (policy = sepolicy/ported + sepolicy/*.te)
 BOARD_SEPOLICY_DIRS += \

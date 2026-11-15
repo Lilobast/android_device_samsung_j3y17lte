@@ -77,6 +77,8 @@ PRODUCT_PACKAGES += \
     android.hardware.usb@1.1 \
     android.hardware.usb@1.0-service.basic \
     android.hardware.wifi.hostapd@1.0 \
+    android.hardware.wifi.supplicant@1.0 \
+    android.hardware.wifi.supplicant@1.1 \
     libxml2
 
 # R merged libhidltransport/libhwbinder into libhidlbase; the stock Pie blobs still

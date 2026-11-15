@@ -114,6 +114,9 @@ BOARD_PROPERTY_OVERRIDES_SPLIT_ENABLED := true
 # APEX: kernel 3.18 has no loop/dm-verity APEX support -> flattened APEX
 TARGET_FLATTEN_APEX := true
 
+# Stock /system libs (PRODUCT_COPY_FILES) intentionally replace some AOSP module outputs
+BUILD_BROKEN_DUP_RULES := true
+
 # SELinux: enforcing (policy = sepolicy/ported + sepolicy/*.te)
 BOARD_SEPOLICY_DIRS += \
     $(DEVICE_PATH)/sepolicy \

@@ -5,3 +5,13 @@ allow mediacodec sysfs:file r_file_perms;
 dontaudit netd self:capability sys_module;
 dontaudit netd kernel:system module_request;
 dontaudit webview_zygote zygote:unix_dgram_socket write;
+
+# 18.1: no schedtune/freezer cgroups on the 3.18 kernel (dirs live on tmpfs): writes are no-ops
+dontaudit zygote device:file { open write };
+dontaudit system_server device:file { open write };
+dontaudit init sysfs:dir create;
+# R properties read by framework processes
+get_prop(zygote, exported_camera_prop)
+get_prop(system_server, userspace_reboot_config_prop)
+get_prop(system_server, userspace_reboot_exported_prop)
+get_prop(bootanim, userspace_reboot_exported_prop)

@@ -12,3 +12,4 @@
 /file_contexts\.bin        u:object_r:file_contexts_file:s0
 /preload                   u:object_r:rootfs:s0
 /factory                   u:object_r:rootfs:s0
+/dev/i2c-[0-9]+		u:object_r:i2c_device:s0

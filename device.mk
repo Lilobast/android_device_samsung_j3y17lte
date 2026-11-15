@@ -120,7 +120,12 @@ PRODUCT_COPY_FILES += \
 
 # USB: MTP by default (without a default config the gadget stays "none" and Windows reports code 43).
 # adb is off until the user enables USB debugging in Developer options.
+ifeq ($(TARGET_BUILD_VARIANT),user)
 PRODUCT_DEFAULT_PROPERTY_OVERRIDES += persist.sys.usb.config=mtp
+else
+# Bring-up builds: adb on from first boot (still needs the RSA prompt to be accepted)
+PRODUCT_DEFAULT_PROPERTY_OVERRIDES += persist.sys.usb.config=mtp,adb
+endif
 
 # Proprietary files
 $(call inherit-product, vendor/samsung/j3y17lte/j3y17lte-vendor.mk)

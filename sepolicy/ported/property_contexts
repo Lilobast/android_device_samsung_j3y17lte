@@ -46,7 +46,6 @@ ro.csc.spotify.music.partnerid                u:object_r:csc_prop:s0
 ro.csc.spotify.music.referrerid                u:object_r:csc_prop:s0
 ro.build.characteristics             u:object_r:exported2_default_prop:s0 exact string
 vendor.npu.usr_drv.log_mask          u:object_r:sec_camera_prop:s0
-wifi.                                  u:object_r:sec_wifi_prop:s0
 persist.vendor.zit.      		u:object_r:vendor_zygoteinit_prop:s0
 persist.smartcard.payment_sim      		u:object_r:payment_sim_prop:s0
 ro.boot.activatedid      		u:object_r:boot_activatedid_prop:s0

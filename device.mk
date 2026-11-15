@@ -135,6 +135,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     android.hardware.media.omx@1.0-service
 
+# HWC: R-built hwc2on1adapter with the SolidColor fix
+# (src/patches-18.1/hardware_interfaces/0001); the stock Pie copy is dropped.
+PRODUCT_PACKAGES += \
+    libhwc2on1adapter
+
 # Charger
 PRODUCT_PACKAGES += \
     charger_res_images

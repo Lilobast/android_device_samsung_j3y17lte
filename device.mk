@@ -127,6 +127,7 @@ PRODUCT_PACKAGES += \
     libshim_audio \
     libshim_fdsan \
     libshim_gps \
+    libshim_ril \
     libshim_wpa
 
 # OMX: R's AOSP service (loads the stock Exynos OMX plugin libstagefrighthw.so); the stock
@@ -147,9 +148,12 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     sdcard
 
-# HWC: R-built hwc2on1adapter with the SolidColor fix
-# (src/patches-18.1/hardware_interfaces/0001); the stock Pie copy is dropped.
+# HWC: the whole R composer stack (service + impl + hwc2on1adapter with the SolidColor fix,
+# src/patches-18.1/hardware_interfaces/0001). Mixing the Pie impl with the R adapter corrupts
+# memory (the impl allocates the adapter object with Pie's size); the stock copies are dropped.
 PRODUCT_PACKAGES += \
+    android.hardware.graphics.composer@2.1-impl \
+    android.hardware.graphics.composer@2.1-service \
     libhwc2on1adapter
 
 # Charger

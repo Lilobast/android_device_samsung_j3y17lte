@@ -110,6 +110,8 @@ TARGET_LD_SHIM_LIBS += \
     /vendor/bin/hw/hostapd|libshim_wpa.so \
     /vendor/bin/hw/gpsd|libshim_gps.so \
     /vendor/bin/hw/android.hardware.wifi@1.0-service|libshim_fdsan.so \
+    /vendor/lib/libsec-ril.so|libshim_ril.so \
+    /vendor/lib/libsec-ril-dsds.so|libshim_ril.so \
     /system/lib/libaudioroute.so|libshim_audio.so
 
 # Lineage hardware

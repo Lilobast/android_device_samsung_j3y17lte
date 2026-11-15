@@ -141,6 +141,12 @@ PRODUCT_COPY_FILES += \
     vendor/samsung/j3y17lte/proprietary/vendor/lib/libprotobuf-cpp-full-v28.so:$(TARGET_COPY_OUT_VENDOR)/lib/libprotobuf-cpp-full-v28.so \
     vendor/samsung/j3y17lte/proprietary/vendor/lib/libprotobuf-cpp-lite-v28.so:$(TARGET_COPY_OUT_VENDOR)/lib/libprotobuf-cpp-lite-v28.so
 
+# Storage: the 3.18 kernel has sdcardfs, so R's vold mounts public volumes (SD card) through
+# /system/bin/sdcard, which R no longer installs by default (vold waited forever:
+# "Waiting for sdcardfs to spin up")
+PRODUCT_PACKAGES += \
+    sdcard
+
 # HWC: R-built hwc2on1adapter with the SolidColor fix
 # (src/patches-18.1/hardware_interfaces/0001); the stock Pie copy is dropped.
 PRODUCT_PACKAGES += \

@@ -7,3 +7,6 @@
 # LiveDisplay HAL
 /(vendor|system/vendor)/bin/hw/vendor\.lineage\.livedisplay@2\.0-service\.j3y17lte	u:object_r:hal_lineage_livedisplay_j3y17lte_exec:s0
 /data/vendor/display(/.*)?	u:object_r:livedisplay_vendor_data_file:s0
+
+# R packs the non-SAR root (monolithic file_contexts.bin) into system.img; plat policy has no label for it
+/file_contexts\.bin        u:object_r:file_contexts_file:s0

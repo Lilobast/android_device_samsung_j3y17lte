@@ -83,7 +83,8 @@ USE_XML_AUDIO_POLICY_CONF := 1
 BOARD_HAVE_BLUETOOTH := true
 BOARD_BLUETOOTH_BDROID_BUILDCFG_INCLUDE_DIR := $(DEVICE_PATH)/bluetooth
 # Wi-Fi: framework only; wpa_supplicant/hostapd/wifi HAL come from stock vendor
-WPA_SUPPLICANT_VERSION := VER_0_8_X
+# No WPA_SUPPLICANT_VERSION: stock wpa_supplicant + libwpa_client are shipped, the AOSP 2.9 one does not link
+# without a driver config on R
 WIFI_DRIVER_FW_PATH_PARAM := "/sys/module/scsc_wlan/parameters/firmware_path"
 
 # RIL: stock vendor rild + libsec-ril (HIDL radio 1.2)

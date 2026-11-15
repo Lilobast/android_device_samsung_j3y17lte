@@ -135,6 +135,12 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     android.hardware.media.omx@1.0-service
 
+# Pie protobuf for the stock RIL / webrtc / widevine blobs (created and NEEDED-patched by
+# configs/r-blob-fixups.sh, run by scripts/42-build-18.1.sh before the build)
+PRODUCT_COPY_FILES += \
+    vendor/samsung/j3y17lte/proprietary/vendor/lib/libprotobuf-cpp-full-v28.so:$(TARGET_COPY_OUT_VENDOR)/lib/libprotobuf-cpp-full-v28.so \
+    vendor/samsung/j3y17lte/proprietary/vendor/lib/libprotobuf-cpp-lite-v28.so:$(TARGET_COPY_OUT_VENDOR)/lib/libprotobuf-cpp-lite-v28.so
+
 # HWC: R-built hwc2on1adapter with the SolidColor fix
 # (src/patches-18.1/hardware_interfaces/0001); the stock Pie copy is dropped.
 PRODUCT_PACKAGES += \

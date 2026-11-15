@@ -4,4 +4,8 @@
     <integer name="config_deviceHardwareKeys">67</integer>
     <!-- Keys that can wake the device: Home -->
     <integer name="config_deviceHardwareWakeKeys">1</integer>
+    <!-- The capacitive keys have no backlight: keep the button light off so PowerManagerService
+         doesn't toggle it on every touch/timeout -->
+    <integer name="config_deviceSupportsButtonBrightnessControl">0</integer>
+    <dimen name="config_buttonBrightnessSettingDefaultFloat">0.0</dimen>
 </resources>

@@ -77,6 +77,15 @@ PRODUCT_PACKAGES += \
     android.hardware.usb@1.0-service.basic \
     android.hardware.wifi.hostapd@1.0 \
     libxml2
+
+# R merged libhidltransport/libhwbinder into libhidlbase; the stock Pie blobs still
+# link against them (73/25 files): ship R's empty compat stubs. Also libs R no longer
+# pulls in implicitly (scan: ~/los18 out vs NEEDED of every vendor ELF).
+PRODUCT_PACKAGES += \
+    libhidltransport \
+    libhwbinder \
+    android.hardware.soundtrigger@2.1 \
+    vendor.lineage.livedisplay@2.0
 # (libaudioroute comes from stock: the Samsung audio HAL needs audio_route_get_mixer_ctl)
 
 # Camera: AOSP legacy provider service loading the stock camera.universal7570

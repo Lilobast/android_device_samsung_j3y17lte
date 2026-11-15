@@ -170,7 +170,9 @@ on boot
     write /sys/block/zram0/comp_algorithm lz4
     write /sys/block/zram0/max_comp_streams 4
     swapon_all /fstab.samsungexynos7570
-    write /proc/sys/vm/swappiness 130
+    # 200 = reclaim app memory into zswap/zram before dropping page cache. Firefox load test:
+    # page cache kept 141-213 MB (130: 74-99 MB), 1-8 process kills (130: 13).
+    write /proc/sys/vm/swappiness 200
 
     # Resampling Latency valule
     setprop ro.input.resamplelatency 1

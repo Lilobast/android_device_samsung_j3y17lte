@@ -35,9 +35,10 @@ BOARD_KERNEL_IMAGE_NAME := Image
 BOARD_KERNEL_BASE := 0x10000000
 BOARD_KERNEL_PAGESIZE := 2048
 BOARD_KERNEL_CMDLINE :=
-# 18.1 bring-up: permissive on non-user builds (init honours it only on debuggable builds)
+# 18.1 bring-up: permissive on non-user builds (init honours it only on debuggable builds).
+# The Samsung bootloader drops the boot.img cmdline, so the kernel appends it (CMDLINE_EXTEND).
 ifneq ($(TARGET_BUILD_VARIANT),user)
-BOARD_KERNEL_CMDLINE += androidboot.selinux=permissive
+TARGET_KERNEL_ADDITIONAL_CONFIG := j3y17lte_bringup.config
 endif
 BOARD_MKBOOTIMG_ARGS := --kernel_offset 0x00008000 --ramdisk_offset 0x01000000 --tags_offset 0x00000100
 # Samsung DT image (dtbh) appended as a separate section + SEANDROIDENFORCE footer

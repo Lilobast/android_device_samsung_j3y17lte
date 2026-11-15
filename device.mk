@@ -98,7 +98,7 @@ PRODUCT_PACKAGES += \
     camera.device@3.3-impl \
     camera.device@3.4-impl \
     camera.device@3.5-impl \
-    android.hardware.keymaster@3.0-impl
+    android.hardware.keymaster@3.0-impl \n    libclearkeycasplugin
 # (libaudioroute comes from stock: the Samsung audio HAL needs audio_route_get_mixer_ctl)
 
 # Camera: AOSP legacy provider service loading the stock camera.universal7570

@@ -10,3 +10,6 @@ vendor/lib/camera.device@3.3-impl.so
 vendor/lib/camera.device@3.4-impl.so
 vendor/lib/hw/android.hardware.keymaster@3.0-impl.so
 vendor/lib/libkeymaster3device.so
+vendor/bin/hw/android.hardware.cas@1.0-service
+vendor/etc/init/android.hardware.cas@1.0-service.rc
+vendor/lib/mediacas/libclearkeycasplugin.so

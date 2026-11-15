@@ -35,6 +35,7 @@ PRODUCT_COPY_FILES += \
 
 # R host_init_verifier fixes for stock vendor rc files (these win over the vendor-mk copies: first entry wins)
 PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/configs/init/wifi.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/wifi.rc \
     $(LOCAL_PATH)/configs/init/icd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/icd.rc \
     $(LOCAL_PATH)/configs/init/vendor.samsung.hardware.radio.configsvc@1.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/vendor.samsung.hardware.radio.configsvc@1.0-service.rc \
     $(LOCAL_PATH)/configs/init/vendor.samsung.hardware.light@2.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/vendor.samsung.hardware.light@2.0-service.rc

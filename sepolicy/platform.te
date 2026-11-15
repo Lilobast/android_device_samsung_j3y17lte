@@ -15,3 +15,6 @@ get_prop(zygote, exported_camera_prop)
 get_prop(system_server, userspace_reboot_config_prop)
 get_prop(system_server, userspace_reboot_exported_prop)
 get_prop(bootanim, userspace_reboot_exported_prop)
+get_prop(system_server, exported_camera_prop)
+# leftovers from older installs in /data (unlabeled): cleanup is optional
+dontaudit system_server unlabeled:file unlink;

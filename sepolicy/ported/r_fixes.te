@@ -3,3 +3,6 @@
 typeattribute hal_drm_clearkey hal_drm;
 # Audio HAL talks to the codec/amp over /dev/i2c-0 (labelled in sepolicy/file_contexts)
 allow hal_audio_default i2c_device:chr_file rw_file_perms;
+# Build-14 (enforcing) denials
+wakelock_use(gpsd)
+dontaudit mediaswcodec sec_debugfs:dir search;

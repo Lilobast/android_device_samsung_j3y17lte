@@ -125,9 +125,15 @@ PRODUCT_PACKAGES += \
 # Shims for stock vendor blobs
 PRODUCT_PACKAGES += \
     libshim_audio \
+    libshim_fdsan \
     libshim_gps \
-    libshim_omx \
     libshim_wpa
+
+# OMX: R's AOSP service (loads the stock Exynos OMX plugin libstagefrighthw.so); the stock
+# Pie service + its private libstagefright copies are dropped (configs/r-drop-stock-blobs.txt).
+# Our rc (configs/init, group graphics for the m2m scaler) is parsed before the AOSP one.
+PRODUCT_PACKAGES += \
+    android.hardware.media.omx@1.0-service
 
 # Charger
 PRODUCT_PACKAGES += \

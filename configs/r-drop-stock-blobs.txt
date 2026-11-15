@@ -1,0 +1,12 @@
+# Stock Pie blobs NOT shipped on 18.1 (paths under proprietary/). R builds its own version of
+# these AOSP modules (listed in device.mk); the Pie copies were built against Pie system libs
+# that R changed (missing symbols / ABI). Applied by scripts/42-build-18.1.sh to the vendor mk.
+vendor/lib/hw/android.hardware.audio@2.0-impl.so
+vendor/lib/hw/android.hardware.audio.effect@2.0-impl.so
+vendor/lib/hw/android.hardware.soundtrigger@2.0-impl.so
+vendor/lib/camera.device@1.0-impl.so
+vendor/lib/camera.device@3.2-impl.so
+vendor/lib/camera.device@3.3-impl.so
+vendor/lib/camera.device@3.4-impl.so
+vendor/lib/hw/android.hardware.keymaster@3.0-impl.so
+vendor/lib/libkeymaster3device.so

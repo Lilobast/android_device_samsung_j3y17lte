@@ -86,6 +86,19 @@ PRODUCT_PACKAGES += \
     libhwbinder \
     android.hardware.soundtrigger@2.1 \
     vendor.lineage.livedisplay@2.0
+
+# R builds these AOSP HAL impls itself; the stock Pie copies are dropped on 18.1
+# (configs/r-drop-stock-blobs.txt, applied by scripts/42-build-18.1.sh)
+PRODUCT_PACKAGES += \
+    android.hardware.audio@2.0-impl \
+    android.hardware.audio.effect@2.0-impl \
+    android.hardware.soundtrigger@2.0-impl \
+    camera.device@1.0-impl \
+    camera.device@3.2-impl \
+    camera.device@3.3-impl \
+    camera.device@3.4-impl \
+    camera.device@3.5-impl \
+    android.hardware.keymaster@3.0-impl
 # (libaudioroute comes from stock: the Samsung audio HAL needs audio_route_get_mixer_ctl)
 
 # Camera: AOSP legacy provider service loading the stock camera.universal7570
@@ -111,6 +124,7 @@ PRODUCT_PACKAGES += \
 # Shims for stock vendor blobs
 PRODUCT_PACKAGES += \
     libshim_audio \
+    libshim_gps \
     libshim_omx \
     libshim_wpa
 

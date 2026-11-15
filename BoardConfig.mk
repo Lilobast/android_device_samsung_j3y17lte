@@ -107,6 +107,8 @@ BOARD_CHARGING_MODE_BOOTING_LPM := /sys/class/power_supply/battery/batt_lp_charg
 # Shims for stock vendor blobs (see shims/)
 TARGET_LD_SHIM_LIBS += \
     /vendor/bin/hw/wpa_supplicant|libshim_wpa.so \
+    /vendor/bin/hw/hostapd|libshim_wpa.so \
+    /vendor/bin/hw/gpsd|libshim_gps.so \
     /vendor/lib/libstagefright_omx_vendor.so|libshim_omx.so \
     /system/lib/libaudioroute.so|libshim_audio.so
 

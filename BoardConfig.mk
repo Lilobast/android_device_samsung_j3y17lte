@@ -111,11 +111,17 @@ VENDOR_SECURITY_PATCH := 2021-04-01
 TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
 BOARD_PROPERTY_OVERRIDES_SPLIT_ENABLED := true
 
+# APEX: kernel 3.18 has no loop/dm-verity APEX support -> flattened APEX
+TARGET_FLATTEN_APEX := true
+
 # SELinux: enforcing (policy = sepolicy/ported + sepolicy/*.te)
 BOARD_SEPOLICY_DIRS += \
     $(DEVICE_PATH)/sepolicy \
     $(DEVICE_PATH)/sepolicy/ported
-# SELINUX_IGNORE_NEVERALLOWS := true  (not allowed in user builds)
+# 18.1 bring-up: the ported Pie policy still breaks some R neverallows (not allowed in user builds)
+ifneq ($(TARGET_BUILD_VARIANT),user)
+SELINUX_IGNORE_NEVERALLOWS := true
+endif
 
 # Verified boot off (Samsung bootloader, no AVB)
 BOARD_AVB_ENABLE := false

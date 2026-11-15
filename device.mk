@@ -33,6 +33,12 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/init/android.hardware.sensors@1.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/android.hardware.sensors@1.0-service.j3y17lte.rc \
     $(LOCAL_PATH)/configs/init/android.hardware.media.omx@1.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/android.hardware.media.omx@1.0-service.j3y17lte.rc
 
+# R host_init_verifier fixes for stock vendor rc files (these win over the vendor-mk copies: first entry wins)
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/configs/init/icd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/icd.rc \
+    $(LOCAL_PATH)/configs/init/vendor.samsung.hardware.radio.configsvc@1.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/vendor.samsung.hardware.radio.configsvc@1.0-service.rc \
+    $(LOCAL_PATH)/configs/init/vendor.samsung.hardware.light@2.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/vendor.samsung.hardware.light@2.0-service.rc
+
 # Permissions not shipped by the stock vendor
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.camera.flash-autofocus.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.flash-autofocus.xml \

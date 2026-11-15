@@ -1,0 +1,3 @@
+# 18.1: fixes for ported stock types (this file sorts after ported.te, which declares them)
+# R hal_attribute(): a hal_X_server must also have the hal_X attribute
+typeattribute hal_drm_clearkey hal_drm;

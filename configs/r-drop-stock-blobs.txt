@@ -13,3 +13,4 @@ vendor/lib/libkeymaster3device.so
 vendor/bin/hw/android.hardware.cas@1.0-service
 vendor/etc/init/android.hardware.cas@1.0-service.rc
 vendor/lib/mediacas/libclearkeycasplugin.so
+vendor/lib/libeffects.so

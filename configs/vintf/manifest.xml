@@ -238,6 +238,30 @@
             <instance>default</instance>
         </interface>
     </hal>
+    <!-- AOSP interfaces the stock rild / NFC service register as the parents of their Samsung
+         extensions (telephony and NfcNci look these up) -->
+    <hal format="hidl">
+        <name>android.hardware.radio</name>
+        <transport>hwbinder</transport>
+        <version>1.2</version>
+        <interface>
+            <name>IRadio</name>
+            <instance>slot1</instance>
+        </interface>
+        <interface>
+            <name>ISap</name>
+            <instance>slot1</instance>
+        </interface>
+    </hal>
+    <hal format="hidl">
+        <name>android.hardware.nfc</name>
+        <transport>hwbinder</transport>
+        <version>1.1</version>
+        <interface>
+            <name>INfc</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
     <!-- Samsung RIL / NFC / GNSS extension interfaces (registered by the stock services; declared so the
          manifest can be enforced) -->
     <hal format="hidl">

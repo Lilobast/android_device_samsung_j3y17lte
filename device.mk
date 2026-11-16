@@ -7,8 +7,10 @@ LOCAL_PATH := device/samsung/j3y17lte
 PRODUCT_SHIPPING_API_LEVEL := 24
 
 # Every HAL is declared in configs/vintf/manifest.xml (FCM target level 2 = the Pie vendor's HAL versions),
-# so libhidl can rely on the manifest: no 1 s getService() sleep, no lookups of undeclared services
-PRODUCT_ENFORCE_VINTF_MANIFEST := true
+# so libhidl can rely on the manifest: no 1 s getService() sleep, no lookups of undeclared services.
+# Must be the _OVERRIDE: build/make/core/config.mk recomputes PRODUCT_ENFORCE_VINTF_MANIFEST from it
+# (or from PRODUCT_FULL_TREBLE, false here), discarding a plain assignment.
+PRODUCT_ENFORCE_VINTF_MANIFEST_OVERRIDE := true
 $(call inherit-product, $(SRC_TARGET_DIR)/product/languages_full.mk)
 
 # Screen

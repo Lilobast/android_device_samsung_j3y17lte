@@ -20,4 +20,12 @@ static const std::vector<std::string> cpuInteractivePaths = {
     "/sys/devices/system/cpu/cpu0/cpufreq/interactive"
 };
 
+/*
+ * Don't toggle sec_touchscreen/sec_touchkey "enabled" in setInteractive() (patch
+ * src/patches-18.1/hardware_samsung/0001): enabling the touchscreen waits for the panel, which is only
+ * powered on after setInteractive(true) returns, so every wake-up hung for 30 s with input blocked.
+ * The touch driver already suspends with the display (fb notifier), as on stock.
+ */
+#define POWER_NO_INPUT_TOGGLE 1
+
 #endif  // SAMSUNG_POWER_H

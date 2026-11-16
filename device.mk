@@ -42,7 +42,7 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/init/icd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/icd.rc \
     $(LOCAL_PATH)/configs/init/vendor.samsung.hardware.radio.configsvc@1.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/vendor.samsung.hardware.radio.configsvc@1.0-service.rc
 
-# Open-source HALs replacing stock Samsung blobs (the stock copies are in configs/r-drop-stock-blobs.txt):
+# Open-source HALs replacing stock Samsung blobs (their stock copies are not in proprietary-files.txt):
 # power with touch/launch boost (interactive boostpulse) + Lineage power profiles, backlight, vibrator
 # (timed_output), AOSP health (sec_battery power_supply nodes). Device nodes: include/samsung_*.h
 PRODUCT_PACKAGES += \
@@ -107,7 +107,7 @@ PRODUCT_PACKAGES += \
     vendor.lineage.livedisplay@2.0
 
 # R builds these AOSP HAL impls itself; the stock Pie copies are dropped on 18.1
-# (configs/r-drop-stock-blobs.txt, applied by scripts/42-build-18.1.sh)
+# (not extracted: absent from proprietary-files.txt)
 PRODUCT_PACKAGES += \
     android.hardware.audio@2.0-impl \
     android.hardware.audio.effect@2.0-impl \
@@ -158,16 +158,10 @@ PRODUCT_PACKAGES += \
     libbt-vendor
 
 # OMX: R's AOSP service (loads the stock Exynos OMX plugin libstagefrighthw.so); the stock
-# Pie service + its private libstagefright copies are dropped (configs/r-drop-stock-blobs.txt).
+# Pie service + its private libstagefright copies are not extracted (proprietary-files.txt).
 # Our rc (configs/init, group graphics for the m2m scaler) is parsed before the AOSP one.
 PRODUCT_PACKAGES += \
     android.hardware.media.omx@1.0-service
-
-# Pie protobuf for the stock RIL / webrtc / widevine blobs (created and NEEDED-patched by
-# configs/r-blob-fixups.sh, run by scripts/42-build-18.1.sh before the build)
-PRODUCT_COPY_FILES += \
-    vendor/samsung/j3y17lte/proprietary/vendor/lib/libprotobuf-cpp-full-v28.so:$(TARGET_COPY_OUT_VENDOR)/lib/libprotobuf-cpp-full-v28.so \
-    vendor/samsung/j3y17lte/proprietary/vendor/lib/libprotobuf-cpp-lite-v28.so:$(TARGET_COPY_OUT_VENDOR)/lib/libprotobuf-cpp-lite-v28.so
 
 # Storage: the 3.18 kernel has sdcardfs, so R's vold mounts public volumes (SD card) through
 # /system/bin/sdcard, which R no longer installs by default (vold waited forever:

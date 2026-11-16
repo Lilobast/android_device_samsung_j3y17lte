@@ -67,3 +67,20 @@ vendor/bin/hw/vendor.samsung_slsi.hardware.ExynosHWCServiceTW@1.0-service
 vendor/etc/init/vendor.samsung_slsi.hardware.ExynosHWCServiceTW@1.0-service.rc
 lib/vendor.samsung_slsi.hardware.ExynosHWCServiceTW@1.0.so
 vendor/bin/argosd
+# Wi-Fi / Bluetooth built from source (SCSC open-source HAL, supplicant driver lib, libbt-vendor)
+vendor/bin/hw/android.hardware.wifi@1.0-service
+vendor/etc/init/android.hardware.wifi@1.0-service.rc
+vendor/lib/libwifi-hal.so
+vendor/bin/hw/wpa_supplicant
+vendor/bin/hw/hostapd
+vendor/etc/init/hostapd.android.rc
+vendor/lib/libkeystore-wifi-hidl.so
+vendor/lib/libkeystore-engine-wifi-hidl.so
+lib/vendor.samsung.hardware.wifi@1.0.so
+lib/vendor.samsung.hardware.wifi.supplicant@1.0.so
+lib/vendor.samsung.hardware.wifi.hostapd@1.0.so
+vendor/bin/hw/android.hardware.bluetooth@1.0-service
+vendor/etc/init/android.hardware.bluetooth@1.0-service.rc
+vendor/lib/hw/android.hardware.bluetooth@1.0-impl.so
+vendor/lib/libbt-vendor.so
+lib/vendor.samsung.hardware.bluetooth@1.0.so

@@ -88,13 +88,19 @@ OVERRIDE_RS_DRIVER := libRSDriverArm.so
 # Without this Pie falls back to a built-in 44.1 kHz default the codec rejects.
 USE_XML_AUDIO_POLICY_CONF := 1
 
-# Audio / Bluetooth / Wi-Fi: provided by the stock vendor HAL services.
-# Bluetooth on (SCSC mx140 via stock android.hardware.bluetooth@1.0-service)
+# Bluetooth (SCSC mx140): AOSP bluetooth@1.0 HAL + open-source libbt-vendor (hardware/samsung_slsi/libbt)
 BOARD_HAVE_BLUETOOTH := true
+BOARD_HAVE_BLUETOOTH_SLSI := true
 BOARD_BLUETOOTH_BDROID_BUILDCFG_INCLUDE_DIR := $(DEVICE_PATH)/bluetooth
-# Wi-Fi: framework only; wpa_supplicant/hostapd/wifi HAL come from stock vendor
-# No WPA_SUPPLICANT_VERSION: stock wpa_supplicant + libwpa_client are shipped, the AOSP 2.9 one does not link
-# without a driver config on R
+# Wi-Fi (SCSC mx140): AOSP wifi HAL with libwifi-hal-slsi, AOSP wpa_supplicant/hostapd with lib_driver_cmd_slsi
+# (hardware/samsung_slsi/scsc_wifibt) instead of the stock binaries and their shims
+BOARD_WLAN_DEVICE := slsi
+WPA_SUPPLICANT_VERSION := VER_0_8_X
+BOARD_WPA_SUPPLICANT_DRIVER := NL80211
+BOARD_WPA_SUPPLICANT_PRIVATE_LIB := lib_driver_cmd_slsi
+BOARD_HOSTAPD_DRIVER := NL80211
+BOARD_HOSTAPD_PRIVATE_LIB := lib_driver_cmd_slsi
+WIFI_HIDL_UNIFIED_SUPPLICANT_SERVICE_RC_ENTRY := true
 WIFI_DRIVER_FW_PATH_PARAM := "/sys/module/scsc_wlan/parameters/firmware_path"
 
 # RIL: stock vendor rild + libsec-ril (HIDL radio 1.2)
@@ -108,10 +114,7 @@ BOARD_CHARGING_MODE_BOOTING_LPM := /sys/class/power_supply/battery/batt_lp_charg
 
 # Shims for stock vendor blobs (see shims/)
 TARGET_LD_SHIM_LIBS += \
-    /vendor/bin/hw/wpa_supplicant|libshim_wpa.so \
-    /vendor/bin/hw/hostapd|libshim_wpa.so \
     /vendor/bin/hw/gpsd|libshim_gps.so \
-    /vendor/bin/hw/android.hardware.wifi@1.0-service|libshim_fdsan.so \
     /vendor/lib/libsec-ril.so|libshim_ril.so \
     /vendor/lib/libsec-ril-dsds.so|libshim_ril.so \
     /system/lib/libaudioroute.so|libshim_audio.so

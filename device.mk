@@ -144,10 +144,18 @@ PRODUCT_PACKAGES += \
 # Shims for stock vendor blobs
 PRODUCT_PACKAGES += \
     libshim_audio \
-    libshim_fdsan \
     libshim_gps \
-    libshim_ril \
-    libshim_wpa
+    libshim_ril
+
+# Wi-Fi / Bluetooth built from source (SCSC: hardware/samsung_slsi/scsc_wifibt, hardware/samsung_slsi/libbt);
+# the stock configs (/vendor/etc/wifi/*.conf, firmware) and wlbtd/macloader stay
+PRODUCT_PACKAGES += \
+    android.hardware.wifi@1.0-service \
+    wpa_supplicant \
+    hostapd \
+    android.hardware.bluetooth@1.0-impl \
+    android.hardware.bluetooth@1.0-service \
+    libbt-vendor
 
 # OMX: R's AOSP service (loads the stock Exynos OMX plugin libstagefrighthw.so); the stock
 # Pie service + its private libstagefright copies are dropped (configs/r-drop-stock-blobs.txt).

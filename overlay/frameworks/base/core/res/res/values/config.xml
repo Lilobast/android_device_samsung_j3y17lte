@@ -8,6 +8,14 @@
     <integer name="config_screenBrightnessDoze">10</integer>
     <bool name="config_automatic_brightness_available">false</bool>
 
+    <!-- Night Light: SurfaceFlinger colour matrix (GPU, only while active). The panel's own RGB gain (LiveDisplay
+         colour calibration) is too weak on this TD4100 panel to be useful. -->
+    <bool name="config_nightDisplayAvailable">true</bool>
+
+    <!-- No wallpaper zoom: the scaled wallpaper can't go to an HWC overlay on Exynos 7570 and is GPU-composed every
+         frame, which made the launcher wait for buffers -->
+    <item name="config_wallpaperMaxScale" format="float" type="dimen">1</item>
+
     <!-- Wi-Fi interfaces (SCSC) -->
     <string-array translatable="false" name="config_tether_wifi_regexs">
         <item>"wlan\d"</item>

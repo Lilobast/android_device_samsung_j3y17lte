@@ -1,8 +1,0 @@
-# Stock file without the 'interface' line: R's host_init_verifier only accepts HIDL
-# interfaces built in the tree (only needed for lazy HALs; this one starts with class hal).
-service sec-light-hal-2-0 /vendor/bin/hw/vendor.samsung.hardware.light@2.0-service
-    class hal
-    user system
-    group system
-    # shutting off lights while powering-off
-    shutdown critical

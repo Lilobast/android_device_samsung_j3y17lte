@@ -42,7 +42,6 @@
         <interface>
             <name>IPower</name>
             <instance>default</instance>
-            <instance>miscpower</instance>
         </interface>
     </hal>
     <hal format="hidl">
@@ -52,16 +51,6 @@
         <interface>
             <name>IHealth</name>
             <instance>default</instance>
-            <instance>exthealth</instance>
-        </interface>
-    </hal>
-    <hal format="hidl">
-        <name>vendor.samsung.hardware.exthealth</name>
-        <transport>hwbinder</transport>
-        <version>1.0</version>
-        <interface>
-            <name>IExtHealth</name>
-            <instance>exthealth</instance>
         </interface>
     </hal>
     <hal format="hidl">
@@ -135,24 +124,6 @@
     </hal>
     <!-- vibrator -->
     <hal format="hidl">
-       <name>android.hardware.vibrator</name>
-       <transport>hwbinder</transport>
-       <version>1.0</version>
-       <interface>
-           <name>IVibrator</name>
-           <instance>default</instance>
-       </interface>
-    </hal>
-    <hal format="hidl">
-        <name>vendor.samsung.hardware.vibrator</name>
-        <transport>hwbinder</transport>
-        <version>1.0</version>
-        <interface>
-            <name>ISecVibrator</name>
-            <instance>default</instance>
-        </interface>
-    </hal>
-    <hal format="hidl">
 	    <name>android.hardware.configstore</name>
     	<transport>hwbinder</transport>
     	<version>1.1</version>
@@ -178,15 +149,6 @@
                 <name>IComposer</name>
                 <instance>default</instance>
             </interface>
-    </hal>
-     <hal format="hidl">
-        <name>vendor.samsung_slsi.hardware.ExynosHWCServiceTW</name>
-        <transport>hwbinder</transport>
-        <version>1.0</version>
-        <interface>
-            <name>IExynosHWCServiceTW</name>
-            <instance>default</instance>
-        </interface>
     </hal>
     <hal format="hidl">
         <name>vendor.samsung.hardware.gnss</name>
@@ -287,33 +249,6 @@
         </interface>
     </hal>
     <hal format="hidl">
-        <name>vendor.samsung.hardware.light</name>
-        <transport>hwbinder</transport>
-        <version>2.0</version>
-        <interface>
-            <name>ISecLight</name>
-            <instance>default</instance>
-        </interface>
-    </hal>
-    <hal format="hidl">
-        <name>vendor.samsung.security.skpm</name>
-        <transport>hwbinder</transport>
-        <version>1.0</version>
-        <interface>
-            <name>ISkpm</name>
-            <instance>default</instance>
-        </interface>
-    </hal>
-    <hal format="hidl">
-        <name>vendor.samsung.security.sem</name>
-        <transport>hwbinder</transport>
-        <version>1.0</version>
-        <interface>
-            <name>ISem</name>
-            <instance>default</instance>
-        </interface>
-    </hal>
-    <hal format="hidl">
         <name>android.hardware.camera.provider</name>
         <transport>hwbinder</transport>
         <version>2.4</version>
@@ -329,6 +264,15 @@
         <version>2.0</version>
         <interface>
             <name>IDisplayModes</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="hidl">
+        <name>vendor.lineage.power</name>
+        <transport>hwbinder</transport>
+        <version>1.0</version>
+        <interface>
+            <name>ILineagePower</name>
             <instance>default</instance>
         </interface>
     </hal>

@@ -37,8 +37,16 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/init/wifi.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/wifi.rc \
     $(LOCAL_PATH)/configs/init/icd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/icd.rc \
-    $(LOCAL_PATH)/configs/init/vendor.samsung.hardware.radio.configsvc@1.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/vendor.samsung.hardware.radio.configsvc@1.0-service.rc \
-    $(LOCAL_PATH)/configs/init/vendor.samsung.hardware.light@2.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/vendor.samsung.hardware.light@2.0-service.rc
+    $(LOCAL_PATH)/configs/init/vendor.samsung.hardware.radio.configsvc@1.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/vendor.samsung.hardware.radio.configsvc@1.0-service.rc
+
+# Open-source HALs replacing stock Samsung blobs (the stock copies are in configs/r-drop-stock-blobs.txt):
+# power with touch/launch boost (interactive boostpulse) + Lineage power profiles, backlight, vibrator
+# (timed_output), AOSP health (sec_battery power_supply nodes). Device nodes: include/samsung_*.h
+PRODUCT_PACKAGES += \
+    android.hardware.power@1.0-service.exynos \
+    android.hardware.light@2.0-service.samsung \
+    android.hardware.vibrator@1.3-service.samsung \
+    android.hardware.health@2.0-service
 
 # Permissions not shipped by the stock vendor
 PRODUCT_COPY_FILES += \

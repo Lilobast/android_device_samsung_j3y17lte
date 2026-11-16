@@ -477,11 +477,6 @@ on fs
     chown system system /dev/network_throughput
 
 # ARGOSD
-service argos-daemon /vendor/bin/argosd
-    class main
-    user system
-    group system radio
-
 # MobiCore Startup
 #service mobicore /system/bin/mcDriverDaemon -r /system/app/020a0000000000000000000000000000.drbin -r /system/app/mcRegistry/FFFFFFFFD00000000000000000000016.tlbin
 #    user drmrpc

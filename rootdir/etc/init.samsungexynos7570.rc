@@ -529,13 +529,14 @@ service fuse_usb1 /system/bin/sdcard -u 1023 -g 1023 -d /mnt/media_rw/usb1 /stor
     disabled
 
 # Set watchdog timer to 30 seconds and pet it every 10 seconds to get a 20 second margin
-service watchdogd /sbin/watchdogd 10 20
+service watchdogd /system/bin/watchdogd 10 20
     class core
     seclabel u:r:watchdogd:s0
 	
 # Offline charging (LPM): the bootloader sets ro.bootmode=charger, init triggers "on charger".
 # Stock ran Samsung's /system/bin/lpm here; use the standard Android charger instead.
-service charger /sbin/charger
+# (R: no /sbin any more, the charger and watchdogd binaries are in /system/bin)
+service charger /system/bin/charger
     class charger
     critical
     seclabel u:r:charger:s0

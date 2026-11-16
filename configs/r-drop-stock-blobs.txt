@@ -84,3 +84,18 @@ vendor/etc/init/android.hardware.bluetooth@1.0-service.rc
 vendor/lib/hw/android.hardware.bluetooth@1.0-impl.so
 vendor/lib/libbt-vendor.so
 lib/vendor.samsung.hardware.bluetooth@1.0.so
+# Audio: open-source hardware/samsung/audio HAL; stock HAL + libraries only it uses
+lib/hw/audio.primary.universal7570.so
+lib/libaudio-ril.so
+lib/libaudioroute.so
+vendor/lib/libtinycompress.so
+lib/libsamsungDiamondVoice.so
+lib/librecordalive.so
+lib/lib_SamsungRec_06003.so
+lib/libpreprocessing_nxp.so
+lib/libSamsungPostProcessConvertor.so
+lib/libtfa98xx.so
+vendor/lib/lib_soundaliveresampler.so
+vendor/lib/lib_SoundAlive_SRC384_ver320.so
+etc/mixer_paths.xml
+etc/mixer_gains.xml

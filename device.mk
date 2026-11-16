@@ -119,7 +119,13 @@ PRODUCT_PACKAGES += \
     camera.device@3.5-impl \
     android.hardware.keymaster@3.0-impl \
     libclearkeycasplugin
-# (libaudioroute comes from stock: the Samsung audio HAL needs audio_route_get_mixer_ctl)
+
+# Open-source Samsung audio HAL (hardware/samsung/audio) + mixer paths generated from the stock ones
+# (scripts/49-gen-mixer-paths.py); the stock HAL and the Samsung-only libraries it used are dropped
+PRODUCT_PACKAGES += \
+    audio.primary.universal7570
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/configs/audio/mixer_paths_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/mixer_paths_0.xml
 
 # Camera: AOSP legacy provider service loading the stock camera.universal7570
 # module (stock relies on Samsung's own cameraserver instead)
@@ -136,14 +142,13 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     vendor.lineage.livedisplay@2.0-service.j3y17lte
 
-# Wi-Fi (framework side; HAL/supplicant come from stock vendor)
+# Wi-Fi framework helpers
 PRODUCT_PACKAGES += \
     wificond \
     wifilogd
 
 # Shims for stock vendor blobs
 PRODUCT_PACKAGES += \
-    libshim_audio \
     libshim_gps \
     libshim_ril
 

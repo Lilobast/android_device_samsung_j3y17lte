@@ -50,4 +50,4 @@ setup_vendor "${DEVICE}" "${VENDOR}" "${ANDROID_ROOT}" false true
 
 extract "${MY_DIR}/proprietary-files.txt" "${1:-adb}"
 
-"${MY_DIR}/setup-makefiles.sh"
+bash "${MY_DIR}/setup-makefiles.sh"

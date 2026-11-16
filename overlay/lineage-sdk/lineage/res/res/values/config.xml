@@ -8,4 +8,7 @@
          doesn't toggle it on every touch/timeout -->
     <integer name="config_deviceSupportsButtonBrightnessControl">0</integer>
     <dimen name="config_buttonBrightnessSettingDefaultFloat">0.0</dimen>
+    <!-- LiveDisplay night: Lineage's 4800 K only scales blue to 78 % (G 89 %), which barely shows through
+         the panel RGB gain; 3500 K = R 100 / G 78 / B 55 % (AOSP Night Light defaults to 2850 K) -->
+    <integer name="config_nightColorTemperature">3500</integer>
 </resources>

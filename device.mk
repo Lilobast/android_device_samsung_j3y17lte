@@ -16,6 +16,9 @@ PRODUCT_AAPT_PREBUILT_DPI := xhdpi hdpi
 
 # Overlays
 DEVICE_PACKAGE_OVERLAYS += $(LOCAL_PATH)/overlay
+# Overrides of Lineage resources: product overlays win over device overlays, and this device.mk is
+# inherited before vendor/lineage/config, so this list comes first (e.g. the 1280x1280 default wallpaper)
+PRODUCT_PACKAGE_OVERLAYS += $(LOCAL_PATH)/overlay-lineage
 
 # Ramdisk (adapted from the stock J330FNXXS4CUD5 boot image)
 PRODUCT_COPY_FILES += \

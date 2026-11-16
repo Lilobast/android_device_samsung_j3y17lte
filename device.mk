@@ -58,6 +58,11 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/media/media_codecs.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs.xml \
     $(LOCAL_PATH)/configs/media/media_codecs_google_video.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs_google_video.xml
 
+# Audio effects: stock list + Samsung LifeVibes mic pre-processing (AGC/NS/AEC), which stock only declares in
+# audio_effects_sec.xml (read by Samsung's audioserver, not by R). Listed before the vendor mk copy, so it wins.
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/configs/audio/audio_effects.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_effects.xml
+
 # Audio: stock HAL; Bluetooth A2DP module from AOSP
 PRODUCT_PACKAGES += \
     audio.a2dp.default \

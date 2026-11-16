@@ -30,3 +30,4 @@ vendor/lib/libhwc2on1adapter.so
 vendor/lib/hw/android.hardware.graphics.composer@2.1-impl.so
 vendor/bin/hw/android.hardware.graphics.composer@2.1-service
 vendor/etc/init/android.hardware.graphics.composer@2.1-service.rc
+vendor/etc/audio_effects.xml

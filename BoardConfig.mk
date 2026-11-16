@@ -87,10 +87,6 @@ OVERRIDE_RS_DRIVER := libRSDriverArm.so
 # Audio: use the stock XML policy (/vendor/etc/audio_policy_configuration.xml).
 # Without this Pie falls back to a built-in 44.1 kHz default the codec rejects.
 USE_XML_AUDIO_POLICY_CONF := 1
-# Open-source Samsung audio HAL (hardware/samsung/audio, audio.primary.universal7570) instead of the stock one;
-# call routing through libsecril-client on the stock RIL's VND_Multiclient socket. PCMs: include/samsung_audio.h
-TARGET_AUDIOHAL_VARIANT := samsung
-TARGET_USES_VND_SECRIL := true
 
 # Bluetooth (SCSC mx140): AOSP bluetooth@1.0 HAL + open-source libbt-vendor (hardware/samsung_slsi/libbt)
 BOARD_HAVE_BLUETOOTH := true
@@ -120,7 +116,8 @@ BOARD_CHARGING_MODE_BOOTING_LPM := /sys/class/power_supply/battery/batt_lp_charg
 TARGET_LD_SHIM_LIBS += \
     /vendor/bin/hw/gpsd|libshim_gps.so \
     /vendor/lib/libsec-ril.so|libshim_ril.so \
-    /vendor/lib/libsec-ril-dsds.so|libshim_ril.so
+    /vendor/lib/libsec-ril-dsds.so|libshim_ril.so \
+    /system/lib/libaudioroute.so|libshim_audio.so
 
 # Lineage hardware
 BOARD_HARDWARE_CLASS += hardware/samsung/lineagehw

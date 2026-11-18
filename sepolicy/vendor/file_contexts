@@ -1,0 +1,18 @@
+# Galaxy J3 2017 (j3y17lte), LineageOS 24.0 first-boot labels.
+# The bring-up kernel keeps SELinux permissive (j3_permissive=1); the 18.1 policy comes back per HAL.
+
+# Mali-T720 (Midgard r28p0 kbase)
+/dev/mali0                                      u:object_r:gpu_device:s0
+
+# Partitions
+/dev/block/platform/13540000\.dwmmc0/by-name/EFS        u:object_r:efs_block_device:s0
+/dev/block/platform/13540000\.dwmmc0/by-name/CPEFS      u:object_r:efs_block_device:s0
+/dev/block/platform/13540000\.dwmmc0/by-name/CACHE      u:object_r:cache_block_device:s0
+/dev/block/platform/13540000\.dwmmc0/by-name/USERDATA   u:object_r:userdata_block_device:s0
+/dev/block/platform/13540000\.dwmmc0/by-name/SYSTEM     u:object_r:system_block_device:s0
+/dev/block/platform/13540000\.dwmmc0/by-name/BOOT       u:object_r:boot_block_device:s0
+/dev/block/platform/13540000\.dwmmc0/by-name/RECOVERY   u:object_r:recovery_block_device:s0
+/dev/block/zram0                                        u:object_r:swap_block_device:s0
+
+/efs(/.*)?                                      u:object_r:efs_file:s0
+/cpefs(/.*)?                                    u:object_r:efs_file:s0

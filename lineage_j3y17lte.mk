@@ -12,7 +12,6 @@ PRODUCT_MODEL := SM-J330FN
 PRODUCT_MANUFACTURER := samsung
 PRODUCT_GMS_CLIENTID_BASE := android-samsung
 
-# Use the stock fingerprint so apps/SafetyNet see a known device
 PRODUCT_BUILD_PROP_OVERRIDES += \
     PRODUCT_NAME=j3y17ltexx \
     PRIVATE_BUILD_DESC="j3y17ltexx-user 9 PPR1.180610.011 J330FNXXS4CUD5 release-keys"

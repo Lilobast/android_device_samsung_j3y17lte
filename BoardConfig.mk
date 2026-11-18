@@ -1,163 +1,96 @@
 # Copyright (C) 2026 The LineageOS Project
 # SPDX-License-Identifier: Apache-2.0
 #
-# Samsung Galaxy J3 2017 (SM-J330F/FN/G), Exynos 7570.
-# 32-bit userspace + arm64 kernel, no vendor partition (/system/vendor).
-# The stock Pie /system/vendor HAL services are reused (see proprietary-files.txt).
+# Samsung Galaxy J3 2017 (SM-J330F/FN/G), Exynos 7570 - LineageOS 24.0.
+# arm64 + 32-bit secondary userspace, Linux 4.19 (j3-4.19 branch, prebuilt for now),
+# vendor in /system/vendor (the stock layout has no usable vendor partition).
 
 DEVICE_PATH := device/samsung/j3y17lte
 
 # Platform
 BOARD_VENDOR := samsung
-TARGET_BOARD_PLATFORM := exynos5
+TARGET_BOARD_PLATFORM := exynos7570
 TARGET_SOC := exynos7570
 TARGET_BOOTLOADER_BOARD_NAME := universal7570
 TARGET_NO_BOOTLOADER := true
 TARGET_NO_RADIOIMAGE := true
 
-# Architecture (stock abilist: armeabi-v7a,armeabi only)
-TARGET_ARCH := arm
-TARGET_ARCH_VARIANT := armv8-a
-TARGET_CPU_ABI := armeabi-v7a
-TARGET_CPU_ABI2 := armeabi
-TARGET_CPU_VARIANT := cortex-a53
-TARGET_USES_64_BIT_BINDER := true
+# Exynos OSS HAL flags (hardware/samsung_slsi-linaro): 7870 family settings on the 4.19 headers
+include $(DEVICE_PATH)/BoardConfig7570.mk
 
-# Kernel (3.18.91, same base as stock J330FNXXS4CUD5)
-TARGET_KERNEL_SOURCE := kernel/samsung/exynos7570
-TARGET_KERNEL_CONFIG := exynos7570-j3y17lte_defconfig
-TARGET_KERNEL_ARCH := arm64
-TARGET_KERNEL_HEADER_ARCH := arm64
-TARGET_KERNEL_CROSS_COMPILE_PREFIX := aarch64-linux-android-
-# 32-bit target: the arm64 GCC 4.9 is not on PATH, point at it explicitly (stock used GCC 4.9)
-KERNEL_TOOLCHAIN := $(shell pwd)/prebuilts/gcc/$(HOST_OS)-x86/aarch64/aarch64-linux-android-4.9/bin
+# Architecture: Cortex-A53 x8, arm64 kernel, arm64 + arm userspace
+TARGET_ARCH := arm64
+TARGET_ARCH_VARIANT := armv8-a
+TARGET_CPU_ABI := arm64-v8a
+TARGET_CPU_VARIANT := cortex-a53
+TARGET_CPU_VARIANT_RUNTIME := cortex-a53
+
+TARGET_2ND_ARCH := arm
+TARGET_2ND_ARCH_VARIANT := armv8-a
+TARGET_2ND_CPU_ABI := armeabi-v7a
+TARGET_2ND_CPU_ABI2 := armeabi
+TARGET_2ND_CPU_VARIANT := cortex-a53
+TARGET_2ND_CPU_VARIANT_RUNTIME := cortex-a53
+
+# Kernel: Linux 4.19 (LineageOS exynos850 lineage-24.0 + Exynos 7570 port, branch j3-4.19).
+# Prebuilt until the tree is wired as TARGET_KERNEL_SOURCE; the cmdline is CONFIG_CMDLINE
+# (the Samsung bootloader replaces the boot.img cmdline).
+TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)-kernel/Image
+TARGET_PREBUILT_KERNEL_HEADERS := true
 BOARD_KERNEL_IMAGE_NAME := Image
 BOARD_KERNEL_BASE := 0x10000000
 BOARD_KERNEL_PAGESIZE := 2048
-BOARD_KERNEL_CMDLINE :=
-# 18.1 bring-up: permissive on non-user builds (init honours it only on debuggable builds).
-# The Samsung bootloader drops the boot.img cmdline, so the kernel appends it (CMDLINE_EXTEND).
-ifneq ($(TARGET_BUILD_VARIANT),user)
-ifneq ($(J3_ENFORCING),1)
-TARGET_KERNEL_ADDITIONAL_CONFIG := j3y17lte_bringup.config
-endif
-endif
 BOARD_MKBOOTIMG_ARGS := --kernel_offset 0x00008000 --ramdisk_offset 0x01000000 --tags_offset 0x00000100
-# Samsung DT image (dtbh) appended as a separate section + SEANDROIDENFORCE footer
-BOARD_CUSTOM_BOOTIMG_MK := hardware/samsung/mkbootimg.mk
-BOARD_KERNEL_SEPARATED_DT := true
+# Samsung boot image: header v0 + DTBH dt image + SEANDROIDENFORCE (mkbootimg.mk, dtbhtool/)
+BOARD_CUSTOM_BOOTIMG := true
+BOARD_CUSTOM_BOOTIMG_MK := $(DEVICE_PATH)/mkbootimg.mk
 TARGET_CUSTOM_DTBTOOL := dtbhtoolExynos
-# DTBH values verified against the stock boot.img dt section (v2, 0x50a6/0x217584da)
-TARGET_SPECIFIC_HEADER_PATH := $(DEVICE_PATH)/include
+J3_PREBUILT_DTIMAGE := $(DEVICE_PATH)-kernel/dt.img
 
-# Partitions: real sizes read from an SM-J330FN with blockdev (the CIS_SER PIT in the firmware zip is different)
+# Partitions (sizes read from an SM-J330FN)
 BOARD_BOOTIMAGE_PARTITION_SIZE     := 33554432
 BOARD_RECOVERYIMAGE_PARTITION_SIZE := 39845888
 BOARD_SYSTEMIMAGE_PARTITION_SIZE   := 2785017856
 BOARD_CACHEIMAGE_PARTITION_SIZE    := 19922944
 BOARD_USERDATAIMAGE_PARTITION_SIZE := 12314476544
 BOARD_CACHEIMAGE_FILE_SYSTEM_TYPE  := ext4
+BOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE := ext4
 BOARD_FLASH_BLOCK_SIZE := 131072
 TARGET_USERIMAGES_USE_EXT4 := true
 TARGET_USERIMAGES_USE_F2FS := true
-TARGET_USES_MKE2FS := true
-TARGET_EXFAT_DRIVER := sdfat
-# No vendor partition: vendor files live in /system/vendor
 TARGET_COPY_OUT_VENDOR := system/vendor
-# R: / is the read-only system image (root layout), so init can no longer mkdir/symlink there
-BOARD_ROOT_EXTRA_FOLDERS := efs cpefs preload
-BOARD_ROOT_EXTRA_SYMLINKS := /data/app:/factory
+BOARD_ROOT_EXTRA_FOLDERS := efs cpefs
 
-# Init / fstab
+# fstab: first-stage mount of /system comes from the DT (android,fstab); the rest from here
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/rootdir/etc/recovery.fstab
 TARGET_RECOVERY_PIXEL_FORMAT := "ABGR_8888"
 BOARD_HAS_DOWNLOAD_MODE := true
 
-# Treble-style HAL setup on a non-Treble device
+# VINTF
 DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/configs/vintf/manifest.xml
 DEVICE_MATRIX_FILE := $(DEVICE_PATH)/configs/vintf/compatibility_matrix.xml
-PRODUCT_FULL_TREBLE_OVERRIDE := false
-BOARD_VNDK_RUNTIME_DISABLE := true
 
-# Graphics (stock HWC2/gralloc HIDL services)
+# Graphics: Exynos gralloc0 + Mali-T720 (r28p0 blob) + HWC2 on the gralloc framebuffer device
+# (fbdev emulation of the exynos DRM driver); no hwcomposer module
 TARGET_USES_HWC2 := true
 NUM_FRAMEBUFFER_SURFACE_BUFFERS := 3
-OVERRIDE_RS_DRIVER := libRSDriverArm.so
-
-# Audio: use the stock XML policy (/vendor/etc/audio_policy_configuration.xml).
-# Without this Pie falls back to a built-in 44.1 kHz default the codec rejects.
-USE_XML_AUDIO_POLICY_CONF := 1
-
-# Bluetooth (SCSC mx140): AOSP bluetooth@1.0 HAL + open-source libbt-vendor (hardware/samsung_slsi/libbt)
-BOARD_HAVE_BLUETOOTH := true
-BOARD_HAVE_BLUETOOTH_SLSI := true
-BOARD_BLUETOOTH_BDROID_BUILDCFG_INCLUDE_DIR := $(DEVICE_PATH)/bluetooth
-# Wi-Fi (SCSC mx140): AOSP wifi HAL with libwifi-hal-slsi, AOSP wpa_supplicant/hostapd with lib_driver_cmd_slsi
-# (hardware/samsung_slsi/scsc_wifibt) instead of the stock binaries and their shims
-BOARD_WLAN_DEVICE := slsi
-WPA_SUPPLICANT_VERSION := VER_0_8_X
-BOARD_WPA_SUPPLICANT_DRIVER := NL80211
-BOARD_WPA_SUPPLICANT_PRIVATE_LIB := lib_driver_cmd_slsi
-BOARD_HOSTAPD_DRIVER := NL80211
-BOARD_HOSTAPD_PRIVATE_LIB := lib_driver_cmd_slsi
-WIFI_HIDL_UNIFIED_SUPPLICANT_SERVICE_RC_ENTRY := true
-WIFI_DRIVER_FW_PATH_PARAM := "/sys/module/scsc_wlan/parameters/firmware_path"
-
-# RIL: stock vendor rild + libsec-ril (HIDL radio 1.2)
-BOARD_PROVIDES_RILD := true
-BOARD_PROVIDES_LIBRIL := true
-ENABLE_VENDOR_RIL_SERVICE := true
-
-# Charger
-BOARD_CHARGER_ENABLE_SUSPEND := true
-BOARD_CHARGING_MODE_BOOTING_LPM := /sys/class/power_supply/battery/batt_lp_charging
-
-# Shims for stock vendor blobs (see shims/)
-TARGET_LD_SHIM_LIBS += \
-    /vendor/bin/hw/gpsd|libshim_gps.so \
-    /vendor/lib/libsec-ril.so|libshim_ril.so \
-    /vendor/lib/libsec-ril-dsds.so|libshim_ril.so \
-    /system/lib/libaudioroute.so|libshim_audio.so
-
-# Lineage hardware
-BOARD_HARDWARE_CLASS += hardware/samsung/lineagehw
-
-# Vendor blobs are from the stock J330FNXXS4CUD5 firmware (2021-04-01 patch level)
-VENDOR_SECURITY_PATCH := 2021-04-01
 
 # Properties
 TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
-BOARD_PROPERTY_OVERRIDES_SPLIT_ENABLED := true
+TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
 
-# APEX: kernel 3.18 has no loop/dm-verity APEX support -> flattened APEX
-TARGET_FLATTEN_APEX := true
-
-# Stock /system libs (PRODUCT_COPY_FILES) intentionally replace some AOSP module outputs
-BUILD_BROKEN_DUP_RULES := true
-# Stock prebuilt modules (e.g. libril) do not list their DT_NEEDED libs
-BUILD_BROKEN_PREBUILT_ELF_FILES := true
-
-# SELinux: enforcing (policy = sepolicy/ported + sepolicy/*.te)
-BOARD_SEPOLICY_DIRS += \
-    $(DEVICE_PATH)/sepolicy \
-    $(DEVICE_PATH)/sepolicy/ported
-# 18.1 bring-up: the ported Pie policy still breaks some R neverallows (not allowed in user builds)
-ifneq ($(TARGET_BUILD_VARIANT),user)
-SELINUX_IGNORE_NEVERALLOWS := true
-endif
+# APEX: 4.19 has loop + dm-verity, real APEX
 
 # Verified boot off (Samsung bootloader, no AVB)
 BOARD_AVB_ENABLE := false
 
-# Recovery (TWRP builds from the same tree)
-ifeq ($(RECOVERY_VARIANT),twrp)
-TW_THEME := portrait_hdpi
-TW_BRIGHTNESS_PATH := "/sys/class/backlight/panel/brightness"
-TW_MAX_BRIGHTNESS := 255
-TW_NO_REBOOT_BOOTLOADER := true
-TW_HAS_DOWNLOAD_MODE := true
-TW_EXCLUDE_SUPERSU := true
-TW_INCLUDE_NTFS_3G := true
-endif
+# SELinux (bring-up: the kernel keeps it permissive, j3_permissive=1)
+BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
+SELINUX_IGNORE_NEVERALLOWS := true
+
+# Build: prebuilt blobs and duplicated rules from the bring-up
+BUILD_BROKEN_DUP_RULES := true
+BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
+BUILD_BROKEN_PREBUILT_ELF_FILES := true
 
 -include vendor/samsung/j3y17lte/BoardConfigVendor.mk

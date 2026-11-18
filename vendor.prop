@@ -1,0 +1,7 @@
+# Graphics: Mali-T720 (Midgard r28p0 blob, /vendor/lib*/egl/libGLES_mali.so), GLES 3.1
+ro.hardware.egl=mali
+ro.opengles.version=196609
+# Gralloc0 module name (gralloc.exynos7570)
+ro.hardware.gralloc=exynos7570
+# No hwcomposer module: the composer HAL wraps the gralloc fb device (HWC2OnFbAdapter)
+debug.sf.disable_backpressure=1

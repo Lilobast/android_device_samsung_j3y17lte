@@ -1,12 +1,6 @@
 # Display (720x1280, 5.0")
 ro.sf.lcd_density=320
-ro.opengles.version=196609
-debug.hwc.nodirtyregion=1
-debug.hwc.otf=1
-debug.hwc.winupdate=1
-debug.sf.disable_backpressure=1
-# HWUI: the OpenGL pipeline is faster than SkiaGL on the Mali-T720
-# (DevCheck scroll test: median frame 19 ms vs 26 ms, janky 73% vs 89%)
+# HWUI: the OpenGL pipeline is faster than SkiaGL on the Mali-T720 (18.1 DevCheck scroll test)
 debug.hwui.renderer=opengl
 
 # Dalvik (2 GB RAM)
@@ -17,28 +11,10 @@ dalvik.vm.heaptargetutilization=0.75
 dalvik.vm.heapminfree=512k
 dalvik.vm.heapmaxfree=8m
 
-# RIL (stock vendor rild + Samsung RIL, dual SIM aware)
-rild.libargs=-d /dev/umts_ipc0
-vendor.sec.rild.libpath=/vendor/lib/libsec-ril.so
-vendor.sec.rild.libpath2=/vendor/lib/libsec-ril-dsds.so
-exynos.ril.modempath=/dev/block/mmcblk0p5
-exynos.ril.nvpath=/efs/
-ro.telephony.default_network=9
-telephony.lteOnCdmaDevice=0
-keyguard.no_require_sim=true
-
-# Wi-Fi (SCSC mx140)
-wifi.interface=wlan0
-wifi.direct.interface=p2p0
-
 # Chipset
 ro.arch=exynos7570
 ro.hardware.chipname=exynos7570
-ro.hdcp2.rx=tz
 
-# Camera: the external (USB) camera provider probes V4L2 nodes and panics this kernel
-ro.vendor.camera.external.disable=true
-
-# SIM slots: SM-J330FN is single SIM (stock framework set this; drives ds_detect, multisim config,
-# and stops the second rild). Dual-SIM variants (J330F/DS) would need 2.
+# No radio yet (first-boot set): do not wait for a SIM
+keyguard.no_require_sim=true
 ro.multisim.simslotcount=1

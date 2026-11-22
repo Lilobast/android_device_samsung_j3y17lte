@@ -18,3 +18,18 @@ ro.hardware.chipname=exynos7570
 # No radio yet (first-boot set): do not wait for a SIM
 keyguard.no_require_sim=true
 ro.multisim.simslotcount=1
+
+# ABI preference: 64-bit first (the default order). The phone renders with Mesa/Panfrost, which is built for both
+# ABIs, and the NFC apex JNI is 64-bit only (com.android.nfc crashed in the 32-bit zygote). Measured 2026-11-21: same
+# launcher jank as 32-bit first (~16%), ~65 MB less MemAvailable. With the old Mali-T720 blob (32-bit only, 64-bit =
+# ANGLE/SwiftShader) this must go back to armeabi-v7a,armeabi,arm64-v8a.
+ro.product.cpu.abilist=arm64-v8a,armeabi-v7a,armeabi
+ro.product.cpu.abilist32=armeabi-v7a,armeabi
+ro.product.cpu.abilist64=arm64-v8a
+
+# Cheap overscroll stretch (HWUI patch src/patches/frameworks_base/0001-*, Properties::setIsHighEndGfx): the default
+# stretch renders the whole scrolling content into an off-screen layer (Settings: 768x3200 = ~2.7 screens per frame
+# on the single-core Mali-T720); UniformScale only scales it. Measured 2026-11-21 (Mesa/Panfrost, HWC planes):
+# launcher jank 12.4 -> 5.8 %, app drawer scroll 32 -> 7 %, Settings scroll 32 -> 15 %. Same effect as
+# ro.config.avoid_gfx_accel=true, which would also turn off window blur in SystemUI.
+ro.hwui.uniform_scale_stretch=true

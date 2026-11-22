@@ -1,0 +1,8 @@
+// Copyright (C) 2026 The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+
+// Launcher3: drawer blur depth despite the disabled wallpaper zoom, lighter blur radius (res/values/config.xml).
+runtime_resource_overlay {
+    name: "J3Launcher3Overlay",
+    product_specific: true,
+}

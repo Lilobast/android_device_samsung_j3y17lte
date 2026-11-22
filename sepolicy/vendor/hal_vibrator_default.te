@@ -1,0 +1,4 @@
+# libhardware vibrator.default (LED trigger mode): /sys/class/leds/vibrator/{state,duration,activate}
+allow hal_vibrator_default sysfs_leds:dir search;
+allow hal_vibrator_default sysfs_vibrator:dir search;
+allow hal_vibrator_default sysfs_vibrator:file rw_file_perms;

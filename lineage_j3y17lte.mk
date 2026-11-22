@@ -13,6 +13,6 @@ PRODUCT_MANUFACTURER := samsung
 PRODUCT_GMS_CLIENTID_BASE := android-samsung
 
 PRODUCT_BUILD_PROP_OVERRIDES += \
-    PRODUCT_NAME=j3y17ltexx \
-    PRIVATE_BUILD_DESC="j3y17ltexx-user 9 PPR1.180610.011 J330FNXXS4CUD5 release-keys"
-BUILD_FINGERPRINT := samsung/j3y17ltexx/j3y17lte:9/PPR1.180610.011/J330FNXXS4CUD5:user/release-keys
+    BuildDesc="j3y17ltexx-user 9 PPR1.180610.011 J330FNXXS4CUD5 release-keys" \
+    BuildFingerprint=samsung/j3y17ltexx/j3y17lte:9/PPR1.180610.011/J330FNXXS4CUD5:user/release-keys \
+    DeviceProduct=j3y17ltexx

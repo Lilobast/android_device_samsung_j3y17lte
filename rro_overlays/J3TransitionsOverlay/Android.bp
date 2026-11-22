@@ -1,0 +1,10 @@
+// Copyright (C) 2026 The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+
+// Activity open/close animations without <extend> (SurfaceFlinger edge extension): on the J3's Mali-T720 the
+// edge-extension shader made every transition frame cost ~22 ms of GPU in SurfaceFlinger (Settings page open/back
+// janked ~25 %). The fade and the 96dp slide are kept; the strip uncovered by the slide shows the other activity.
+runtime_resource_overlay {
+    name: "J3TransitionsOverlay",
+    product_specific: true,
+}

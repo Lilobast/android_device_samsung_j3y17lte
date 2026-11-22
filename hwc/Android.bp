@@ -1,0 +1,20 @@
+// Copyright (C) 2026 The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+
+// 64-bit AIDL composer (composer3) for the J3: external/drm_hwcomposer on the exynos7570 DRM driver
+// (DECON, 3 planes), with a buffer-info getter for the Exynos gralloc0 handle.
+cc_binary {
+    name: "android.hardware.composer.hwc3-service.j3",
+
+    defaults: [
+        "android.hardware.composer.hwc3-service.drm.defaults",
+    ],
+
+    srcs: ["BufferInfoExynos.cpp"],
+
+    relative_install_path: "hw",
+    vendor: true,
+
+    vintf_fragments: [":drm_hwcomposer_vintf_manifest"],
+    init_rc: ["android.hardware.composer.hwc3-service.j3.rc"],
+}

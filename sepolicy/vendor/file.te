@@ -1,2 +1,2 @@
 type efs_block_device, dev_type;
-type efs_file, file_type, vendor_persist_type;
+# efs_file is a platform type (system/sepolicy/public/file.te)

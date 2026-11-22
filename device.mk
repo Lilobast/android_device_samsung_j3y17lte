@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # LineageOS 24.0 first-boot set: display/GPU, storage and the HALs Android needs to reach the
-# launcher. Radio, Wi-Fi/BT (SCSC mx140), audio codec, camera, sensors and NFC come later.
+# launcher, plus Wi-Fi/BT (SCSC mx140), audio and NFC. Radio, camera and sensors come later.
 
 LOCAL_PATH := device/samsung/j3y17lte
 
@@ -22,6 +22,16 @@ PRODUCT_SOONG_NAMESPACES += \
 
 PRODUCT_CHARACTERISTICS := phone
 
+# Build host (24 GB WSL): soong analysis of the whole tree exceeded RAM + swap (~48 GB). Skip trees a
+# j3y17lte image never builds (test suites, other SoCs/devices, ART run-test shards).
+PRODUCT_SOURCE_ROOT_DIRS += \
+    -hardware/qcom-caf \
+    -hardware/qcom \
+    -device/google \
+    -device/google_car \
+    -device/generic/goldfish \
+    -device/generic/car
+
 # Screen
 TARGET_SCREEN_HEIGHT := 1280
 TARGET_SCREEN_WIDTH := 720
@@ -33,41 +43,78 @@ PRODUCT_AAPT_PREBUILT_DPI := xhdpi hdpi
 DEVICE_PACKAGE_OVERLAYS += $(LOCAL_PATH)/overlay
 PRODUCT_PACKAGE_OVERLAYS += $(LOCAL_PATH)/overlay-lineage
 
+# GPU-cost overlays (rro_overlays): lighter Launcher blur, activity transitions without SurfaceFlinger edge
+# extension
+PRODUCT_PACKAGES += \
+    J3Launcher3Overlay \
+    J3TransitionsOverlay
+
 # Init / fstab / ueventd
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/rootdir/etc/fstab.samsungexynos7570:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.samsungexynos7570 \
+    $(LOCAL_PATH)/rootdir/etc/fstab.samsungexynos7570:$(TARGET_COPY_OUT_RAMDISK)/fstab.samsungexynos7570 \
     $(LOCAL_PATH)/rootdir/etc/init.samsungexynos7570.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.samsungexynos7570.rc \
     $(LOCAL_PATH)/rootdir/etc/ueventd.samsungexynos7570.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
 # Graphics: Exynos gralloc0 (hardware/samsung_slsi-linaro/exynos/gralloc), HIDL allocator/mapper,
-# composer passthrough falling back to HWC2OnFbAdapter on the gralloc fb device, Mali-T720 blob
+# 64-bit AIDL composer3 = drm_hwcomposer on the exynos7570 DRM driver (hwc/); GLES = 32-bit Mali-T720 blob,
+# 64-bit = ANGLE on SwiftShader (vulkan.pastel) (vendor.prop)
 PRODUCT_PACKAGES += \
     android.hardware.graphics.allocator@2.0-impl \
     android.hardware.graphics.allocator@2.0-service \
     android.hardware.graphics.mapper@2.0-impl-2.1 \
-    android.hardware.graphics.composer@2.1-impl \
-    android.hardware.graphics.composer@2.1-service \
+    android.hardware.composer.hwc3-service.j3 \
     gralloc.exynos7570 \
+    vulkan.pastel \
     libion \
     libion_exynos
 $(call soong_config_set_bool,libion,legacy_impl,false)
+# SwiftShader is far too slow to prime SurfaceFlinger's shader cache (stalls SF and system_server; Cuttlefish does the same)
+PRODUCT_SYSTEM_EXT_PROPERTIES += \
+    service.sf.prime_shader_cache=0
+# SwiftShader worker threads inherit SurfaceFlinger's SCHED_FIFO and spin: RT starvation (2 fps, workqueue lockup panics)
+PRODUCT_SYSTEM_EXT_PROPERTIES += \
+    debug.sf.disable_sched_fifo_sf=true \
+    debug.sf.disable_sched_fifo_sf_binder=true \
+    debug.sf.disable_sched_fifo_sf_sched=true \
+    debug.sf.disable_sched_fifo_re=true \
+    debug.sf.disable_sched_fifo_composer=true \
+    debug.sf.disable_sched_fifo_composer_callback=true
+# 64-bit "mali" GLES = system ANGLE, bind-mounted onto these placeholders (init.samsungexynos7570.rc, vendor.prop)
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/configs/empty:$(TARGET_COPY_OUT_VENDOR)/lib64/egl/libEGL_mali.so \
+    $(LOCAL_PATH)/configs/empty:$(TARGET_COPY_OUT_VENDOR)/lib64/egl/libGLESv1_CM_mali.so \
+    $(LOCAL_PATH)/configs/empty:$(TARGET_COPY_OUT_VENDOR)/lib64/egl/libGLESv2_mali.so \
+    $(LOCAL_PATH)/configs/empty:$(TARGET_COPY_OUT_VENDOR)/lib64/libGLESv2_angle.so \
+    $(LOCAL_PATH)/configs/empty:$(TARGET_COPY_OUT_VENDOR)/lib64/egl/libGLESv2_angle.so
+# gralloc0 behind mapper 2.1: libui drops mapper 2/3 on API 36+ (require_gralloc4_or_newer) unless legacy_gralloc
+$(call soong_config_set_bool,libui,legacy_gralloc,true)
 
+# handheld_core_hardware minus android.hardware.bluetooth (declared with the Bluetooth block below): Android 17 system_server aborts
+# when FEATURE_BLUETOOTH is declared without a Bluetooth service
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.opengles.aep.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.opengles.aep.xml \
-    frameworks/native/data/etc/handheld_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/handheld_core_hardware.xml \
+    $(LOCAL_PATH)/configs/permissions/handheld_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/handheld_core_hardware.xml \
     frameworks/native/data/etc/android.hardware.touchscreen.multitouch.jazzhand.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.touchscreen.multitouch.jazzhand.xml
 
-# Audio: AOSP stub primary HAL + generic policy until the Samsung codec path is ported
+# Audio: LineageOS Samsung audio HAL (hardware/audio-hal-samsung-hardware) on the universal7570-cod9002x card,
+# TFA9896 speaker amplifier module (hardware/amplifier, hardware/tfa98xx) with the stock Tfa9896.cnt container.
+# audio.primary.default stays as a fallback; the loader picks audio.primary.<ro.product.board> first.
 PRODUCT_PACKAGES += \
     android.hardware.audio.service \
     android.hardware.audio@7.0-impl \
     android.hardware.audio.effect@7.0-impl \
+    audio.primary.universal7570 \
+    audio_amplifier.universal7570 \
     audio.primary.default \
     audio.r_submix.default \
     audio.usb.default
 PRODUCT_COPY_FILES += \
-    frameworks/av/services/audiopolicy/config/audio_policy_configuration_generic.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
-    frameworks/av/services/audiopolicy/config/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml \
+    $(LOCAL_PATH)/configs/audio/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
+    $(LOCAL_PATH)/configs/audio/mixer_paths.xml:$(TARGET_COPY_OUT_VENDOR)/etc/mixer_paths.xml \
+    $(LOCAL_PATH)/configs/audio/Tfa9896.cnt:$(TARGET_COPY_OUT_VENDOR)/etc/Tfa9896.cnt \
+    frameworks/av/services/audiopolicy/config/bluetooth_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_audio_policy_configuration_7_0.xml \
+    $(LOCAL_PATH)/configs/audio/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml \
     frameworks/av/services/audiopolicy/config/r_submix_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/r_submix_audio_policy_configuration.xml \
     frameworks/av/services/audiopolicy/config/usb_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/usb_audio_policy_configuration.xml \
     frameworks/av/services/audiopolicy/config/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
@@ -77,6 +124,10 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     android.hardware.keymaster@4.1-service \
     android.hardware.gatekeeper@1.0-service.software
+
+# Power: AIDL power HAL is mandatory in practice (system_server HintManagerService reads its SupportInfo)
+PRODUCT_PACKAGES += \
+    android.hardware.power-service.example
 
 # Health (sec_battery power_supply nodes)
 PRODUCT_PACKAGES += \
@@ -103,9 +154,88 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/keylayout/sec_touchkey.kl:$(TARGET_COPY_OUT_VENDOR)/usr/keylayout/sec_touchkey.kl \
     $(LOCAL_PATH)/configs/keylayout/gpio_keys.kl:$(TARGET_COPY_OUT_VENDOR)/usr/keylayout/gpio_keys.kl
 
-# USB: the 4.19 bring-up kernel exposes a g_serial root shell; adb (configfs FunctionFS) later
+# USB: configfs gadget (init.samsungexynos7570.rc). No Type-C class on this micro-USB phone: the Lineage
+# basic HAL reports one fixed device/sink port, without which Settings greys out the USB mode options.
+PRODUCT_PACKAGES += \
+    android.hardware.usb-service.basic
 PRODUCT_VENDOR_PROPERTIES += \
     persist.sys.usb.config=none
 
 # Proprietary files (Mali-T720 GLES blob)
 $(call inherit-product, vendor/samsung/j3y17lte/j3y17lte-vendor.mk)
+
+# Wi-Fi (SCSC mx140): firmware = stock /vendor/etc/wifi (mx140.bin + hcf), HAL/supplicant from source
+PRODUCT_SOONG_NAMESPACES += \
+    hardware/samsung_slsi/scsc_wifibt/wpa_supplicant_lib
+PRODUCT_PACKAGES += \
+    android.hardware.wifi-service \
+    hostapd \
+    wpa_supplicant \
+    wpa_supplicant.conf
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.wifi.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.wifi.xml \
+    frameworks/native/data/etc/android.hardware.wifi.direct.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.wifi.direct.xml \
+    frameworks/native/data/etc/android.hardware.usb.accessory.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.usb.accessory.xml \
+    $(LOCAL_PATH)/rootdir/etc/init.wifi.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.wifi.rc \
+    $(LOCAL_PATH)/configs/wifi/wpa_supplicant_overlay.conf:$(TARGET_COPY_OUT_VENDOR)/etc/wifi/wpa_supplicant_overlay.conf \
+    $(LOCAL_PATH)/configs/wifi/p2p_supplicant_overlay.conf:$(TARGET_COPY_OUT_VENDOR)/etc/wifi/p2p_supplicant_overlay.conf
+
+# NFC: Samsung S3NRN81 on hsi2c_4 (kernel sec_nfc_j3 -> /dev/sec-nfc), LineageOS open-source Samsung HAL
+# (hardware/samsung/nfc, HIDL 1.2). Firmware/RF registers/vendor conf from stock. The NFC apex ships a
+# 64-bit-only JNI, so the NFC app needs the 64-bit-first ABI list (system.prop).
+PRODUCT_PACKAGES += \
+    android.hardware.nfc@1.2-service.samsung
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.nfc.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.xml \
+    frameworks/native/data/etc/android.hardware.nfc.hce.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.hce.xml \
+    frameworks/native/data/etc/android.hardware.nfc.hcef.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.hcef.xml \
+    frameworks/native/data/etc/com.android.nfc_extras.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/com.android.nfc_extras.xml \
+    $(LOCAL_PATH)/rootdir/etc/init.nfc.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.nfc.rc \
+    $(LOCAL_PATH)/configs/nfc/libnfc-nci.conf:$(TARGET_COPY_OUT_VENDOR)/etc/libnfc-nci.conf \
+    $(LOCAL_PATH)/configs/nfc/libnfc-sec-vendor.conf:$(TARGET_COPY_OUT_VENDOR)/etc/libnfc-sec-vendor.conf \
+    $(LOCAL_PATH)/configs/nfc/sec_s3nrn81_rfreg.bin:$(TARGET_COPY_OUT_VENDOR)/etc/nfc/sec_s3nrn81_rfreg.bin \
+    $(LOCAL_PATH)/configs/nfc/sec_s3nrn81_firmware.bin:$(TARGET_COPY_OUT_VENDOR)/firmware/nfc/sec_s3nrn81_firmware.bin
+
+# Vibrator: LDO16 motor exposed by the kernel (leds-j3-vib) as LED "vibrator" with the transient trigger,
+# driven by libhardware's vibrator.default under Lineage's legacy AIDL wrapper.
+PRODUCT_PACKAGES += \
+    android.hardware.vibrator-service.legacy \
+    vibrator.default
+
+# Sensors: stock Samsung kernel drivers (K2HH accelerometer, GP2AP070S/STK3013 proximity, kernel drivers/sensors)
+# as input devices, read by the sensors.j3 sub-HAL (sensors/) under the AOSP AIDL multihal.
+PRODUCT_PACKAGES += \
+    android.hardware.sensors-service.multihal \
+    sensors.j3
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/configs/sensors/hals.conf:$(TARGET_COPY_OUT_VENDOR)/etc/sensors/hals.conf \
+    frameworks/native/data/etc/android.hardware.sensor.accelerometer.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.accelerometer.xml \
+    frameworks/native/data/etc/android.hardware.sensor.proximity.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.proximity.xml
+
+# Bluetooth (SCSC mx140): AOSP AIDL HCI HAL in H4 mode on the scsc_bt character device (vendor.ser.bt-uart,
+# vendor.prop); the kernel driver boots the BT service and loads mx140_bt.hcf itself. These features need
+# com.android.bluetooth enabled (system_server aborts on FEATURE_BLUETOOTH without the Bluetooth service).
+PRODUCT_PACKAGES += \
+    android.hardware.bluetooth-service.default
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.bluetooth.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth.xml \
+    frameworks/native/data/etc/android.hardware.bluetooth_le.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth_le.xml
+
+# Bluetooth audio: AIDL provider loaded by the (32-bit) audio HAL service + A2DP software path; no offload
+PRODUCT_PACKAGES += \
+    android.hardware.bluetooth.audio-impl \
+    audio.bluetooth.default
+PRODUCT_PRODUCT_PROPERTIES += \
+    bluetooth.profile.a2dp.source.enabled=true \
+    bluetooth.profile.avrcp.target.enabled=true \
+    bluetooth.profile.hfp.ag.enabled=true \
+    bluetooth.profile.gatt.enabled=true \
+    bluetooth.profile.hid.device.enabled=true \
+    bluetooth.profile.hid.host.enabled=true \
+    bluetooth.profile.map.server.enabled=true \
+    bluetooth.profile.opp.enabled=true \
+    bluetooth.profile.pan.nap.enabled=true \
+    bluetooth.profile.pan.panu.enabled=true \
+    bluetooth.profile.pbap.server.enabled=true \
+    ro.bluetooth.a2dp_offload.supported=false \
+    persist.bluetooth.a2dp_offload.disabled=true

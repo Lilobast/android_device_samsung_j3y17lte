@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- J3: Launcher derives the app drawer's depth (= blur) from the wallpaper zoom range. The device turns
+         wallpaper zoom off (framework config_wallpaperMaxScale = 1, a zoomed wallpaper can't use an HWC plane),
+         which left bottomSheetDepth at 0: translucent drawer panel without blur. This value only feeds Launcher's
+         depth maths; the actual zoom-out is still applied by WallpaperManager with the framework maximum of 1. -->
+    <item name="config_wallpaperMaxScale" format="float" type="dimen">1.10</item>
+
+    <!-- J3: lighter Launcher blur (AOSP 30dp): SurfaceFlinger re-blurs the wallpaper every frame behind the drawer
+         and recents on the Mali-T720 -->
+    <dimen name="max_depth_blur_radius_enhanced">18dp</dimen>
+</resources>

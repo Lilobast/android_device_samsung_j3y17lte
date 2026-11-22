@@ -1,0 +1,2 @@
+# J3 vibrator motor (kernel leds-j3-vib: LED "vibrator", transient trigger)
+genfscon sysfs /devices/platform/j3_vibrator/leds/vibrator u:object_r:sysfs_vibrator:s0

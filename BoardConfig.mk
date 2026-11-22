@@ -53,6 +53,8 @@ BOARD_RECOVERYIMAGE_PARTITION_SIZE := 39845888
 BOARD_SYSTEMIMAGE_PARTITION_SIZE   := 2785017856
 BOARD_CACHEIMAGE_PARTITION_SIZE    := 19922944
 BOARD_USERDATAIMAGE_PARTITION_SIZE := 12314476544
+# No metadata partition: this only creates the /metadata mountpoint; init.samsungexynos7570.rc mounts a tmpfs there
+BOARD_USES_METADATA_PARTITION := true
 BOARD_CACHEIMAGE_FILE_SYSTEM_TYPE  := ext4
 BOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE := ext4
 BOARD_FLASH_BLOCK_SIZE := 131072
@@ -63,15 +65,14 @@ BOARD_ROOT_EXTRA_FOLDERS := efs cpefs
 
 # fstab: first-stage mount of /system comes from the DT (android,fstab); the rest from here
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/rootdir/etc/recovery.fstab
-TARGET_RECOVERY_PIXEL_FORMAT := "ABGR_8888"
+TARGET_RECOVERY_PIXEL_FORMAT := ABGR_8888
 BOARD_HAS_DOWNLOAD_MODE := true
 
 # VINTF
 DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/configs/vintf/manifest.xml
 DEVICE_MATRIX_FILE := $(DEVICE_PATH)/configs/vintf/compatibility_matrix.xml
 
-# Graphics: Exynos gralloc0 + Mali-T720 (r28p0 blob) + HWC2 on the gralloc framebuffer device
-# (fbdev emulation of the exynos DRM driver); no hwcomposer module
+# Graphics: Exynos gralloc0 + Mali-T720 (r28p0 blob) + composer3 = drm_hwcomposer on the exynos DRM driver
 TARGET_USES_HWC2 := true
 NUM_FRAMEBUFFER_SURFACE_BUFFERS := 3
 
@@ -94,3 +95,22 @@ BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
 BUILD_BROKEN_PREBUILT_ELF_FILES := true
 
 -include vendor/samsung/j3y17lte/BoardConfigVendor.mk
+
+# Wi-Fi (SCSC mx140, kernel drivers/net/wireless/scsc on 4.19): AOSP AIDL Wi-Fi HAL linking libwifi-hal-slsi,
+# AOSP wpa_supplicant/hostapd with lib_driver_cmd_slsi (hardware/samsung_slsi/scsc_wifibt)
+BOARD_WLAN_DEVICE := slsi
+WPA_SUPPLICANT_VERSION := VER_0_8_X
+BOARD_WPA_SUPPLICANT_DRIVER := NL80211
+BOARD_WPA_SUPPLICANT_PRIVATE_LIB := lib_driver_cmd_slsi
+BOARD_HOSTAPD_DRIVER := NL80211
+BOARD_HOSTAPD_PRIVATE_LIB := lib_driver_cmd_slsi
+WIFI_HIDL_UNIFIED_SUPPLICANT_SERVICE_RC_ENTRY := true
+
+# Audio: LineageOS Samsung audio HAL (hardware/audio-hal-samsung-hardware, from universal7870-common) on the
+# universal7570-cod9002x card, plus the TFA9896 speaker amplifier (hsi2c_0 -> /dev/i2c-20, address 0x34)
+# driven from the amplifier module through the open-source TFA library and /vendor/etc/Tfa9896.cnt
+TARGET_AUDIOHAL_VARIANT := samsung-exynos7570
+TARGET_SECRIL_VARIANT := samsung-exynos7570
+BOARD_USE_VNDSECRIL := true
+BOARD_USE_SPKAMP := true
+TARGET_BOARD_TFA_MODEL := 9896

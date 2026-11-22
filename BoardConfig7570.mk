@@ -15,6 +15,8 @@ BOARD_USES_ALIGN_RESTRICTION := true
 BOARD_USE_DMA_BUF := true
 BOARD_USE_NON_CACHED_GRAPHICBUFFER := true
 
+# No Exynos HWC library: graphics/base/Android.mk otherwise falls back to libhwc1 (per-SoC 7870 modules)
+BOARD_HWC_VERSION := none
 BOARD_USES_HWC_SERVICES := false
 BOARD_HDMI_INCAPABLE := true
 BOARD_USES_VIRTUAL_DISPLAY := false

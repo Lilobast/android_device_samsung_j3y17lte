@@ -1,7 +1,32 @@
-# Graphics: Mali-T720 (Midgard r28p0 blob, /vendor/lib*/egl/libGLES_mali.so), GLES 3.1
+# Graphics. The Mali-T720 blob is 32-bit only (stock Midgard r28p0-01rel0; verified on the 4.19 kbase:
+# GLES 3.1, Mali-T720); the only arm64 Midgard blob (7870) is built for T830 and refuses our GPU.
+# So the driver name is "mali" for both ABIs:
+#  - 32-bit: vendor/lib/egl/libGLES_mali.so = the T720 blob. SurfaceFlinger and bootanimation are built 32-bit
+#    (frameworks patches), so all composition runs on the GPU.
+#  - 64-bit: vendor/lib64/egl/lib{EGL,GLESv1_CM,GLESv2}_mali.so = system ANGLE, bind-mounted by
+#    init.samsungexynos7570.rc onto placeholders, on SwiftShader Vulkan (vulkan.pastel): apps + system_server.
 ro.hardware.egl=mali
+ro.hardware.vulkan=pastel
 ro.opengles.version=196609
+ro.zygote.disable_gl_preload=true
 # Gralloc0 module name (gralloc.exynos7570)
 ro.hardware.gralloc=exynos7570
-# No hwcomposer module: the composer HAL wraps the gralloc fb device (HWC2OnFbAdapter)
+# Composer3 = drm_hwcomposer (hwc/), generic backend: up to 3 layers go to DECON windows (planes) instead of GPU
+# composition. The DECON has no IOMMU, so only contiguous buffers scan out: gralloc puts HW_COMPOSER buffers in
+# the ION CMA heap (vframe_heap), and the kernel refuses FBs from scattered (system heap) buffers, whose layers
+# then fall back to the GPU. Needs kernel pf38+ (window 2 on IDMA VG0, decon-planes.py); `client` = all-GPU.
+vendor.hwc.backend_override=generic
 debug.sf.disable_backpressure=1
+# Window blur (quick settings, recents, app drawer when Launcher enables it). Layers under a blur are composited by
+# the GPU in SurfaceFlinger; measured about as smooth as without blur on the quick panel (user-checked 2026-11-21).
+ro.surface_flinger.supports_background_blur=1
+
+# Wi-Fi (SCSC mx140: wlan0 + static p2p0 netdev)
+wifi.interface=wlan0
+wifi.direct.interface=p2p0
+
+# Bluetooth (SCSC mx140): H4 over the scsc_bt character device
+vendor.ser.bt-uart=/dev/scsc_h4_0
+
+# Sleep mode (init.samsungexynos7570.rc + kernel j3-pm): sicd = stock Exynos system idle power-down, s2idle = light sleep
+persist.vendor.j3.sleep=sicd

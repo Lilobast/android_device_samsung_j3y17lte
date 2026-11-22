@@ -4,6 +4,9 @@
 # Mali-T720 (Midgard r28p0 kbase)
 /dev/mali0                                      u:object_r:gpu_device:s0
 
+# Composer (drm_hwcomposer, hwc/)
+/vendor/bin/hw/android\.hardware\.composer\.hwc3-service\.j3   u:object_r:hal_graphics_composer_default_exec:s0
+
 # Partitions
 /dev/block/platform/13540000\.dwmmc0/by-name/EFS        u:object_r:efs_block_device:s0
 /dev/block/platform/13540000\.dwmmc0/by-name/CPEFS      u:object_r:efs_block_device:s0
@@ -14,5 +17,5 @@
 /dev/block/platform/13540000\.dwmmc0/by-name/RECOVERY   u:object_r:recovery_block_device:s0
 /dev/block/zram0                                        u:object_r:swap_block_device:s0
 
-/efs(/.*)?                                      u:object_r:efs_file:s0
+# /efs is labelled by system/sepolicy/private/file_contexts
 /cpefs(/.*)?                                    u:object_r:efs_file:s0

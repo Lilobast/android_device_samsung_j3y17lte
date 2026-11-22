@@ -16,3 +16,5 @@
 
 key 158 BACK
 key 254 APP_SWITCH
+# 4.19 j3-tc305k driver: KEY_APPSELECT
+key 580 APP_SWITCH

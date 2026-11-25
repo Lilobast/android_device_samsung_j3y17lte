@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Battery usage estimates (mA). Stock framework-res ships the AOSP placeholder (1000 mAh, all 0.1), so values come
+     from the j3y17lte community tree (2400 mAh battery); CPU steps are the Exynos 7570 cpufreq table (4 cores, one cluster). -->
+<device name="Android">
+    <item name="none">0</item>
+    <item name="ambient.on">20</item>
+    <item name="screen.on">59</item>
+    <item name="screen.full">195</item>
+    <item name="bluetooth.active">97</item>
+    <item name="bluetooth.on">0.8</item>
+    <item name="wifi.on">0.2</item>
+    <item name="wifi.active">368</item>
+    <item name="wifi.scan">181</item>
+    <item name="audio">40</item>
+    <item name="video">170</item>
+    <item name="camera.flashlight">110</item>
+    <item name="camera.avg">431</item>
+    <item name="gps.on">38</item>
+    <item name="radio.active">157</item>
+    <item name="radio.scanning">75</item>
+    <array name="radio.on">
+        <value>6</value>
+        <value>6</value>
+    </array>
+    <array name="cpu.clusters.cores">
+        <value>4</value>
+    </array>
+    <array name="cpu.speeds.cluster0">
+        <value>546000</value>
+        <value>676000</value>
+        <value>757000</value>
+        <value>829000</value>
+        <value>962000</value>
+        <value>1040000</value>
+        <value>1144000</value>
+        <value>1274000</value>
+        <value>1378000</value>
+        <value>1430000</value>
+    </array>
+    <array name="cpu.active.cluster0">
+        <value>28</value>
+        <value>31</value>
+        <value>38</value>
+        <value>40</value>
+        <value>42</value>
+        <value>46</value>
+        <value>52</value>
+        <value>62</value>
+        <value>69</value>
+        <value>74</value>
+    </array>
+    <item name="cpu.suspend">3.9</item>
+    <item name="cpu.idle">10</item>
+    <item name="battery.capacity">2400</item>
+    <array name="wifi.batchedscan">
+        <value>.0002</value>
+        <value>.002</value>
+        <value>.02</value>
+        <value>.2</value>
+        <value>2</value>
+    </array>
+</device>

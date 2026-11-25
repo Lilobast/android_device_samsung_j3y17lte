@@ -8,10 +8,10 @@
     <integer name="config_screenBrightnessDoze">10</integer>
     <bool name="config_automatic_brightness_available">false</bool>
 
-    <!-- No AOSP Night Light: its SurfaceFlinger colour matrix can't be done by the Exynos HWC, so every frame went
-         to GPU (client) composition while it was on (testers: slowdown). LiveDisplay night mode uses the panel's
-         mDNIe RGB gain instead (free; 3500 K default in overlay/lineage-sdk). -->
-    <bool name="config_nightDisplayAvailable">false</bool>
+    <!-- Night Light: SurfaceFlinger colour matrix (GPU, only while active). The panel's own RGB gain (LiveDisplay
+         colour calibration) is too weak on this TD4100 panel to be useful, and the j3y17 mDNIe table has no
+         night_mode data. Costs GPU composition while active (testers: "a bit slower"); no HW alternative. -->
+    <bool name="config_nightDisplayAvailable">true</bool>
 
     <!-- No wallpaper zoom: the scaled wallpaper can't go to an HWC overlay on Exynos 7570 and is GPU-composed every
          frame, which made the launcher wait for buffers -->

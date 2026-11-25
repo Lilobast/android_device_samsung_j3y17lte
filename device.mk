@@ -133,6 +133,9 @@ PRODUCT_PACKAGES += \
     android.hardware.camera.provider@2.4-impl \
     android.hardware.camera.provider@2.4-service \
     Snap
+# Only the HAL1 device is published (patches-18.1 hardware_interfaces 0003): the stock HAL3 crashes in
+# configureStreams (QR reader, camera2 apps); camera2 then uses the framework legacy shim.
+PRODUCT_PROPERTY_OVERRIDES += ro.vendor.camera.hal1_only=true
 
 # Lineage: touch/keys
 PRODUCT_PACKAGES += \
@@ -196,10 +199,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/nfc/libnfc-nci.conf:system/etc/libnfc-nci.conf
 
-# USB: MTP by default (without a default config the gadget stays "none" and Windows reports code 43).
+# USB: R's UsbDeviceManager owns the mode ("No data transfer" = MTP gadget without the MTP server).
+# Forcing persist.sys.usb.config=mtp from init made files transfer while Settings showed "No data transfer".
 # adb is off until the user enables USB debugging in Developer options.
 ifeq ($(TARGET_BUILD_VARIANT),user)
-PRODUCT_DEFAULT_PROPERTY_OVERRIDES += persist.sys.usb.config=mtp
+PRODUCT_DEFAULT_PROPERTY_OVERRIDES += persist.sys.usb.config=none
 else
 # Bring-up builds: adb on from first boot (still needs the RSA prompt to be accepted)
 PRODUCT_DEFAULT_PROPERTY_OVERRIDES += persist.sys.usb.config=mtp,adb

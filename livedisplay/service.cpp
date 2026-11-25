@@ -34,10 +34,15 @@ int main() {
         return 1;
     }
 
-    // IDisplayColorCalibration is not registered on 18.1: the TD4100 C8h gain it drives only gives a faint tint
-    // (even R/G/B = 255/26/26 looks slightly pink). Night colour comes from AOSP Night Light instead
-    // (config_nightDisplayAvailable, SurfaceFlinger colour matrix). Kept in the tree for reference.
-    (void)colorCalibration;
+    // Panel R/G/B gain (TD4100 C8h digital gamma, one block per channel): LiveDisplay night mode and colour
+    // calibration run on the panel, so the screen stays HWC-composed. Always register what the manifest declares.
+    if (!colorCalibration->isSupported()) {
+        LOG(ERROR) << "mDNIe rgb_gain node is not accessible; color calibration will fail.";
+    }
+    if (colorCalibration->registerAsService() != OK) {
+        LOG(ERROR) << "Could not register IDisplayColorCalibration.";
+        return 1;
+    }
 
     LOG(INFO) << "LiveDisplay HAL service is ready.";
     joinRpcThreadpool();

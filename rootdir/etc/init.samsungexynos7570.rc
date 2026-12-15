@@ -11,19 +11,14 @@ on init
     # all need a writable /metadata. tmpfs = rebuilt every boot (BOARD_USES_METADATA_PARTITION creates the mountpoint)
     mount tmpfs tmpfs /metadata nosuid nodev noexec mode=0755,uid=0,gid=0
     restorecon /metadata
-    # 64-bit GLES: no arm64 Mali-T720 blob, so the 64-bit "mali" driver is system ANGLE (SwiftShader Vulkan).
-    # Bind mounts keep /vendor paths (sphal namespace) and one inode for GLESv2 (loaded once). 32-bit = T720 blob.
-    mount none /system/lib64/libEGL_angle.so /vendor/lib64/egl/libEGL_mali.so bind
-    mount none /system/lib64/libGLESv1_CM_angle.so /vendor/lib64/egl/libGLESv1_CM_mali.so bind
-    mount none /system/lib64/libGLESv2_angle.so /vendor/lib64/egl/libGLESv2_mali.so bind
-    mount none /system/lib64/libGLESv2_angle.so /vendor/lib64/libGLESv2_angle.so bind
-    # ANGLE's libEGL dlopens libGLESv2_angle.so from its own directory
-    mount none /system/lib64/libGLESv2_angle.so /vendor/lib64/egl/libGLESv2_angle.so bind
     symlink /dev/block/platform/13540000.dwmmc0/by-name/STEADY /dev/block/steady
     symlink /dev/block/platform/13540000.dwmmc0/by-name/PERSISTENT /dev/block/persistent
 
 on fs
     mount_all /vendor/etc/fstab.${ro.hardware} --early
+    # zram: lz4 decompresses ~2x faster than the lzo-rle default on the A53; swap-in 1 page at a time
+    write /sys/block/zram0/comp_algorithm lz4
+    write /proc/sys/vm/page-cluster 0
     swapon_all /vendor/etc/fstab.${ro.hardware}
     restorecon_recursive /efs
     restorecon_recursive /cpefs
@@ -45,6 +40,11 @@ on boot
     # Touchkeys
     chown system system /sys/class/sec/sec_touchkey/brightness
     chmod 0664 /sys/class/sec/sec_touchkey/brightness
+    # Flash LEDs: rear = S2MPU06 PMIC ("flash"), front = KTD2692 ("flash-front"); torch-only camera HAL (cameraserver)
+    chown cameraserver camera /sys/class/leds/flash/brightness
+    chmod 0664 /sys/class/leds/flash/brightness
+    chown cameraserver camera /sys/class/leds/flash-front/brightness
+    chmod 0664 /sys/class/leds/flash-front/brightness
 
 # USB: Android configfs gadget, driven by UsbDeviceManager through init.usb.configfs.rc (which only adds and
 # removes the f1-f3 links and writes the UDC). Samsung stock IDs (04E8:6860 = MTP + ACM + ADB).
@@ -102,3 +102,9 @@ on property:sys.boot_completed=1 && property:persist.vendor.j3.sleep=sicd
 
 on property:persist.vendor.j3.sleep=s2idle
     write /sys/power/mem_sleep s2idle
+
+# CPU frequency (kernel j3-cpufreq, pwrcal dvfs_cpucl0, 546-1378 MHz): schedutil follows the scheduler's load
+on property:sys.boot_completed=1
+    write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor schedutil
+    # J3: 5 ms wakeup granularity - nice-0 background threads/kworkers stop preempting the boosted UI threads
+    write /proc/sys/kernel/sched_wakeup_granularity_ns 5000000

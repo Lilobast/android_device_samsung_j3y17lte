@@ -72,7 +72,7 @@ BOARD_HAS_DOWNLOAD_MODE := true
 DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/configs/vintf/manifest.xml
 DEVICE_MATRIX_FILE := $(DEVICE_PATH)/configs/vintf/compatibility_matrix.xml
 
-# Graphics: Exynos gralloc0 + Mali-T720 (r28p0 blob) + composer3 = drm_hwcomposer on the exynos DRM driver
+# Graphics: Exynos gralloc0 + Mesa Panfrost (mesa/) + composer3 = drm_hwcomposer on the exynos DRM driver
 TARGET_USES_HWC2 := true
 NUM_FRAMEBUFFER_SURFACE_BUFFERS := 3
 
@@ -114,3 +114,6 @@ TARGET_SECRIL_VARIANT := samsung-exynos7570
 BOARD_USE_VNDSECRIL := true
 BOARD_USE_SPKAMP := true
 TARGET_BOARD_TFA_MODEL := 9896
+
+# Android 17 defaults AB_OTA_UPDATER to true; the J3 is a non-A/B device (TWRP flashable zip)
+AB_OTA_UPDATER := false

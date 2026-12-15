@@ -14,4 +14,4 @@
 /devices/platform/13560000.dwmmc2/mmc_host/mmc*        auto         auto    defaults                                                                          voldmanaged=sdcard:auto
 
 # ZRAM
-/dev/block/zram0                                       none         swap    defaults                                                                          zramsize=1073741824
+/dev/block/zram0                                       none         swap    defaults                                                                          zramsize=1610612736

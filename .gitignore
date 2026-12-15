@@ -1,0 +1,3 @@
+# Samsung stock files (see device.mk J3_STOCK_FILES)
+configs/audio/Tfa9896.cnt
+configs/nfc/*.bin

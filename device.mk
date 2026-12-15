@@ -57,8 +57,8 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/rootdir/etc/ueventd.samsungexynos7570.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
 # Graphics: Exynos gralloc0 (hardware/samsung_slsi-linaro/exynos/gralloc), HIDL allocator/mapper,
-# 64-bit AIDL composer3 = drm_hwcomposer on the exynos7570 DRM driver (hwc/); GLES = 32-bit Mali-T720 blob,
-# 64-bit = ANGLE on SwiftShader (vulkan.pastel) (vendor.prop)
+# 64-bit AIDL composer3 = drm_hwcomposer on the exynos7570 DRM driver (hwc/); GLES = Mesa Panfrost for both
+# ABIs (mesa/, prebuilt from the Meson cross build); Vulkan = SwiftShader (vulkan.pastel) (vendor.prop)
 PRODUCT_PACKAGES += \
     android.hardware.graphics.allocator@2.0-impl \
     android.hardware.graphics.allocator@2.0-service \
@@ -67,26 +67,29 @@ PRODUCT_PACKAGES += \
     gralloc.exynos7570 \
     vulkan.pastel \
     libion \
-    libion_exynos
+    libion_exynos \
+    libEGL_mesa \
+    libGLESv1_CM_mesa \
+    libGLESv2_mesa \
+    libgallium_dri
 $(call soong_config_set_bool,libion,legacy_impl,false)
-# SwiftShader is far too slow to prime SurfaceFlinger's shader cache (stalls SF and system_server; Cuttlefish does the same)
+PRODUCT_SOONG_NAMESPACES += $(LOCAL_PATH)/mesa
+# Shader cache priming at boot stalls SurfaceFlinger on the single-core Mali-T720 (measured with SwiftShader first;
+# kept off with Panfrost: the compile cost moves to first use instead of boot)
 PRODUCT_SYSTEM_EXT_PROPERTIES += \
     service.sf.prime_shader_cache=0
-# SwiftShader worker threads inherit SurfaceFlinger's SCHED_FIFO and spin: RT starvation (2 fps, workqueue lockup panics)
+# SurfaceFlinger keeps the stock SCHED_FIFO (it was off for SwiftShader, whose workers inherited RT priority and
+# starved the system). With Panfrost and a CPU-bound UI (2026-12-05): app-launch jank 16 -> 8 %, recents +2 fps.
+# Work-duration vsync model with a 20 ms SF window (app 16.7 ms): app + SF > 2 vsyncs, so apps get one more
+# buffer of render-ahead (recents ~+1-2 fps; the stock phase offsets gave 16.7 + 15.7 ms).
 PRODUCT_SYSTEM_EXT_PROPERTIES += \
-    debug.sf.disable_sched_fifo_sf=true \
-    debug.sf.disable_sched_fifo_sf_binder=true \
-    debug.sf.disable_sched_fifo_sf_sched=true \
-    debug.sf.disable_sched_fifo_re=true \
-    debug.sf.disable_sched_fifo_composer=true \
-    debug.sf.disable_sched_fifo_composer_callback=true
-# 64-bit "mali" GLES = system ANGLE, bind-mounted onto these placeholders (init.samsungexynos7570.rc, vendor.prop)
-PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/configs/empty:$(TARGET_COPY_OUT_VENDOR)/lib64/egl/libEGL_mali.so \
-    $(LOCAL_PATH)/configs/empty:$(TARGET_COPY_OUT_VENDOR)/lib64/egl/libGLESv1_CM_mali.so \
-    $(LOCAL_PATH)/configs/empty:$(TARGET_COPY_OUT_VENDOR)/lib64/egl/libGLESv2_mali.so \
-    $(LOCAL_PATH)/configs/empty:$(TARGET_COPY_OUT_VENDOR)/lib64/libGLESv2_angle.so \
-    $(LOCAL_PATH)/configs/empty:$(TARGET_COPY_OUT_VENDOR)/lib64/egl/libGLESv2_angle.so
+    debug.sf.use_phase_offsets_as_durations=1 \
+    debug.sf.late.sf.duration=20000000 \
+    debug.sf.early.sf.duration=20000000 \
+    debug.sf.earlyGl.sf.duration=20000000 \
+    debug.sf.late.app.duration=16666666 \
+    debug.sf.early.app.duration=16666666 \
+    debug.sf.earlyGl.app.duration=16666666
 # gralloc0 behind mapper 2.1: libui drops mapper 2/3 on API 36+ (require_gralloc4_or_newer) unless legacy_gralloc
 $(call soong_config_set_bool,libui,legacy_gralloc,true)
 
@@ -112,13 +115,15 @@ PRODUCT_PACKAGES += \
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/audio/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
     $(LOCAL_PATH)/configs/audio/mixer_paths.xml:$(TARGET_COPY_OUT_VENDOR)/etc/mixer_paths.xml \
-    $(LOCAL_PATH)/configs/audio/Tfa9896.cnt:$(TARGET_COPY_OUT_VENDOR)/etc/Tfa9896.cnt \
     frameworks/av/services/audiopolicy/config/bluetooth_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_audio_policy_configuration_7_0.xml \
     $(LOCAL_PATH)/configs/audio/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml \
     frameworks/av/services/audiopolicy/config/r_submix_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/r_submix_audio_policy_configuration.xml \
     frameworks/av/services/audiopolicy/config/usb_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/usb_audio_policy_configuration.xml \
-    frameworks/av/services/audiopolicy/config/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
-    frameworks/av/services/audiopolicy/config/default_volume_tables.xml:$(TARGET_COPY_OUT_VENDOR)/etc/default_volume_tables.xml
+    $(LOCAL_PATH)/configs/audio/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
+    $(LOCAL_PATH)/configs/audio/default_volume_tables.xml:$(TARGET_COPY_OUT_VENDOR)/etc/default_volume_tables.xml \
+    frameworks/av/services/audiopolicy/config/surround_sound_configuration_5_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/surround_sound_configuration_5_0.xml
+# ^ audio_policy_configuration.xml xi:includes it: if it's missing, the engine's legacy volume parse fails
+#   (xmlXIncludeProcess < 0) and every stream falls back to a flat curve = full volume at every step.
 
 # Security: software KeyMaster/Gatekeeper (no TEE driver on 4.19 yet)
 PRODUCT_PACKAGES += \
@@ -161,7 +166,7 @@ PRODUCT_PACKAGES += \
 PRODUCT_VENDOR_PROPERTIES += \
     persist.sys.usb.config=none
 
-# Proprietary files (Mali-T720 GLES blob)
+# Proprietary files (the old 32-bit Mali-T720 GLES blob, unused since Mesa Panfrost: ro.hardware.egl=mesa)
 $(call inherit-product, vendor/samsung/j3y17lte/j3y17lte-vendor.mk)
 
 # Wi-Fi (SCSC mx140): firmware = stock /vendor/etc/wifi (mx140.bin + hcf), HAL/supplicant from source
@@ -192,9 +197,15 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/com.android.nfc_extras.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/com.android.nfc_extras.xml \
     $(LOCAL_PATH)/rootdir/etc/init.nfc.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.nfc.rc \
     $(LOCAL_PATH)/configs/nfc/libnfc-nci.conf:$(TARGET_COPY_OUT_VENDOR)/etc/libnfc-nci.conf \
-    $(LOCAL_PATH)/configs/nfc/libnfc-sec-vendor.conf:$(TARGET_COPY_OUT_VENDOR)/etc/libnfc-sec-vendor.conf \
-    $(LOCAL_PATH)/configs/nfc/sec_s3nrn81_rfreg.bin:$(TARGET_COPY_OUT_VENDOR)/etc/nfc/sec_s3nrn81_rfreg.bin \
-    $(LOCAL_PATH)/configs/nfc/sec_s3nrn81_firmware.bin:$(TARGET_COPY_OUT_VENDOR)/firmware/nfc/sec_s3nrn81_firmware.bin
+    $(LOCAL_PATH)/configs/nfc/libnfc-sec-vendor.conf:$(TARGET_COPY_OUT_VENDOR)/etc/libnfc-sec-vendor.conf
+
+# Samsung stock files, not in git (copyright Samsung/NXP): copy them from the stock J330FNXXS4CUD5 /system/vendor
+#   etc/Tfa9896.cnt -> configs/audio/, etc/nfc/sec_s3nrn81_rfreg.bin and firmware/nfc/sec_s3nrn81_firmware.bin -> configs/nfc/
+J3_STOCK_FILES := \
+    configs/audio/Tfa9896.cnt:$(TARGET_COPY_OUT_VENDOR)/etc/Tfa9896.cnt \
+    configs/nfc/sec_s3nrn81_rfreg.bin:$(TARGET_COPY_OUT_VENDOR)/etc/nfc/sec_s3nrn81_rfreg.bin \
+    configs/nfc/sec_s3nrn81_firmware.bin:$(TARGET_COPY_OUT_VENDOR)/firmware/nfc/sec_s3nrn81_firmware.bin
+PRODUCT_COPY_FILES += $(foreach f,$(J3_STOCK_FILES),$(if $(wildcard $(LOCAL_PATH)/$(firstword $(subst :, ,$(f)))),$(LOCAL_PATH)/$(f)))
 
 # Vibrator: LDO16 motor exposed by the kernel (leds-j3-vib) as LED "vibrator" with the transient trigger,
 # driven by libhardware's vibrator.default under Lineage's legacy AIDL wrapper.
@@ -239,3 +250,12 @@ PRODUCT_PRODUCT_PROPERTIES += \
     bluetooth.profile.pbap.server.enabled=true \
     ro.bluetooth.a2dp_offload.supported=false \
     persist.bluetooth.a2dp_offload.disabled=true
+
+# Camera: torch only (no sensor driver yet). camera.universal7570 (camera/) exposes one back camera whose flash
+# drives /sys/class/leds/flash, behind the LineageOS AIDL provider wrapper, so the Quick Settings flashlight works.
+# Opening the camera fails (-ENODEV).
+PRODUCT_PACKAGES += \
+    android.hardware.camera.provider-service.lineage \
+    camera.universal7570
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.camera.flash-autofocus.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.flash-autofocus.xml

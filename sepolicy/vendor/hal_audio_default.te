@@ -1,0 +1,2 @@
+# TFA9896 amp: the HAL's libtfa98xx_oss talks to /dev/i2c-20 directly
+allow hal_audio_default j3_tfa_device:chr_file rw_file_perms;

@@ -1,12 +1,9 @@
-# Graphics. The Mali-T720 blob is 32-bit only (stock Midgard r28p0-01rel0; verified on the 4.19 kbase:
-# GLES 3.1, Mali-T720); the only arm64 Midgard blob (7870) is built for T830 and refuses our GPU.
-# So the driver name is "mali" for both ABIs:
-#  - 32-bit: vendor/lib/egl/libGLES_mali.so = the T720 blob. SurfaceFlinger and bootanimation are built 32-bit
-#    (frameworks patches), so all composition runs on the GPU.
-#  - 64-bit: vendor/lib64/egl/lib{EGL,GLESv1_CM,GLESv2}_mali.so = system ANGLE, bind-mounted by
-#    init.samsungexynos7570.rc onto placeholders, on SwiftShader Vulkan (vulkan.pastel): apps + system_server.
-ro.hardware.egl=mali
+# Graphics: Mesa Panfrost (mesa/: EGL/GLES 3.1 for both ABIs, kernel panfrost DRM). The 32-bit-only Mali-T720
+# blob and the 64-bit ANGLE/SwiftShader setup of the first bring-up are gone. Vulkan stays SwiftShader (pastel);
+# HWUI and SurfaceFlinger render with GLES.
+ro.hardware.egl=mesa
 ro.hardware.vulkan=pastel
+ro.hwui.use_vulkan=
 ro.opengles.version=196609
 ro.zygote.disable_gl_preload=true
 # Gralloc0 module name (gralloc.exynos7570)
@@ -16,7 +13,10 @@ ro.hardware.gralloc=exynos7570
 # the ION CMA heap (vframe_heap), and the kernel refuses FBs from scattered (system heap) buffers, whose layers
 # then fall back to the GPU. Needs kernel pf38+ (window 2 on IDMA VG0, decon-planes.py); `client` = all-GPU.
 vendor.hwc.backend_override=generic
-debug.sf.disable_backpressure=1
+# card0 = panfrost (render), card1 = exynos DECON (KMS)
+vendor.hwc.drm.device=/dev/dri/card1
+ro.surface_flinger.max_frame_buffer_acquired_buffers=3
+debug.sf.disable_backpressure=0
 # Window blur (quick settings, recents, app drawer when Launcher enables it). Layers under a blur are composited by
 # the GPU in SurfaceFlinger; measured about as smooth as without blur on the quick panel (user-checked 2026-11-21).
 ro.surface_flinger.supports_background_blur=1

@@ -1,2 +1,4 @@
 type efs_block_device, dev_type;
 # efs_file is a platform type (system/sepolicy/public/file.te)
+# TFA9896 speaker amp i2c node (/dev/i2c-20)
+type j3_tfa_device, dev_type;

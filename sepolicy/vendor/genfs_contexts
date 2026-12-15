@@ -1,2 +1,8 @@
 # J3 vibrator motor (kernel leds-j3-vib: LED "vibrator", transient trigger)
 genfscon sysfs /devices/platform/j3_vibrator/leds/vibrator u:object_r:sysfs_vibrator:s0
+# Panel backlight (drm_hwcomposer writes brightness / bl_power)
+genfscon sysfs /devices/platform/14800000.dsim/14800000.dsim.0/backlight u:object_r:sysfs_leds:s0
+# sec-battery power supply (health HAL)
+genfscon sysfs /devices/platform/battery/power_supply u:object_r:sysfs_batteryinfo:s0
+# Rear flash LED (KTD2692): torch from the camera HAL
+genfscon sysfs /devices/platform/ktd2692/leds/flash u:object_r:sysfs_leds:s0

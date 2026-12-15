@@ -19,3 +19,18 @@
 
 # /efs is labelled by system/sepolicy/private/file_contexts
 /cpefs(/.*)?                                    u:object_r:efs_file:s0
+
+# GPU / display (Panfrost + exynos-drm: card*, renderD*)
+/dev/dri(/.*)?                                  u:object_r:gpu_device:s0
+
+# Bluetooth: SCSC mx140 H4 char device (AOSP HCI HAL, vendor.ser.bt-uart)
+/dev/scsc_h4_0                                  u:object_r:bt_device:s0
+
+# NFC (sec_nfc_j3)
+/dev/sec-nfc                                    u:object_r:nfc_device:s0
+
+# TFA9896 speaker amp on HSI2C_0 (libtfa98xx_oss in the audio HAL)
+/dev/i2c-20                                     u:object_r:j3_tfa_device:s0
+
+# Camera provider (LineageOS AIDL wrapper around camera.universal7570, torch only)
+/vendor/bin/hw/android\.hardware\.camera\.provider-service\.lineage   u:object_r:hal_camera_default_exec:s0

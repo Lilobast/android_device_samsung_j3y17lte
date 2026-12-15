@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- No wallpaper dimming in dark theme (default 0.05 = wallpaper layer alpha 0.95). The J3's DECON window 0
+         has no plane-alpha stage, so a translucent bottom layer made drm_hwcomposer fall back to GPU composition
+         for the whole home screen (SurfaceFlinger ~9 ms/frame on the Mali-T720, launcher ~38 fps). -->
+    <item name="config_wallpaperDimAmount" format="float" type="dimen">0</item>
+</resources>

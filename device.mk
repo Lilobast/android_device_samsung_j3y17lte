@@ -39,7 +39,6 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/init/init.rilchip.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.rilchip.rc \
     $(LOCAL_PATH)/configs/init/init.rilcommon.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.rilcommon.rc \
     $(LOCAL_PATH)/configs/init/init.gpscommon.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.gpscommon.rc \
-    $(LOCAL_PATH)/configs/init/android.hardware.sensors@1.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/android.hardware.sensors@1.0-service.j3y17lte.rc \
     $(LOCAL_PATH)/configs/init/android.hardware.media.omx@1.0-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/android.hardware.media.omx@1.0-service.j3y17lte.rc
 
 # R host_init_verifier fixes for stock vendor rc files (these win over the vendor-mk copies: first entry wins)
@@ -206,6 +205,16 @@ PRODUCT_PACKAGES += \
 # (NFC permission xmls and libnfc-sec-vendor.conf come from the stock vendor)
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/nfc/libnfc-nci.conf:system/etc/libnfc-nci.conf
+
+# Sensors: stock Samsung kernel drivers (K2HH accelerometer, GP2AP070S/STK3013 proximity) as input devices,
+# read by the open-source sensors.j3 sub-HAL (sensors/, from the 24.0 port) under the AOSP 2.1 multihal
+PRODUCT_PACKAGES += \
+    android.hardware.sensors@2.1-service.multihal \
+    sensors.j3
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/configs/sensors/hals.conf:$(TARGET_COPY_OUT_VENDOR)/etc/sensors/hals.conf \
+    frameworks/native/data/etc/android.hardware.sensor.accelerometer.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.accelerometer.xml \
+    frameworks/native/data/etc/android.hardware.sensor.proximity.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.proximity.xml
 
 # Proprietary files
 $(call inherit-product, vendor/samsung/j3y17lte/j3y17lte-vendor.mk)

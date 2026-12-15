@@ -163,3 +163,6 @@
 /dev/tzirs		0660	system		system
 /dev/tz_shmem_validator	0666    system		system
 /dev/tz_wormhole   	0666    system		system
+
+# Sensors: the multihal runs as system and reads the accelerometer/proximity input devices
+/dev/input/event*         0660   system     input

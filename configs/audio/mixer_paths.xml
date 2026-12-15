@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!-- Galaxy J3 2017 (universal7570-cod9002x: s1403x AUDMIXER + COD9002X codec + TFA9896 speaker amplifier)
+     for the LineageOS Samsung audio HAL. Path names are the HAL's snd device names (audio_hw_def.h); the
+     controls are the stock j3y17lte mixer_paths.xml / mixer_gains.xml ones.
+     Speaker: the AP feeds the TFA9896 through the AUDMIXER amp output, the codec outputs stay off and the
+     amplifier module (audio_amplifier.universal7570) powers the TFA up. -->
+<mixer>
+    <!-- ########## Initial mixer settings ########## -->
+    <!-- mixer + AP0 (i2s0 in) + AP1 (TFA9896 out) stay on: the TFA runs off the AP1 port's bit clock, and its
+         DSP stretches I2C (TFA init fails, Tfa98xx_Error_I2C_NonFatal) while that clock is missing -->
+    <ctl name="AudioMixer Mixer En" value="On" />
+    <ctl name="AudioMixer AP0 En" value="On" />
+    <ctl name="AudioMixer AP1 En" value="On" />
+    <ctl name="AudioMixer SRC2 En" value="Off" />
+    <ctl name="AudioMixer SRC3 En" value="Off" />
+    <ctl name="AudioMixer CH1 Mixer En" value="Off" />
+    <ctl name="AudioMixer CH2 Mixer En" value="Off" />
+    <ctl name="AudioMixer CH3 Mixer En" value="Off" />
+    <ctl name="AudioMixer CH4 Mixer En" value="Off" />
+    <ctl name="AudioMixer RMIX1 En" value="Off" />
+    <ctl name="AudioMixer RMIX2 En" value="Off" />
+    <ctl name="AudioMixer CH3 Rec En" value="Off" />
+    <ctl name="AudioMixer CH1 DOUT Select" value="DMIX_OUT" />
+    <ctl name="AudioMixer CH2 DOUT Select" value="DMIX_OUT" />
+    <ctl name="AudioMixer CH3 DOUT Select" value="AIF2IN" />
+    <ctl name="MonoMix Mode" value="Disable" />
+    <ctl name="HP HP On" value="0" />
+    <ctl name="EP EP On" value="0" />
+    <ctl name="DNC Max Gain" value="15" />
+    <ctl name="DAC Gain" value="128" />
+    <ctl name="Earphone Volume" value="6" />
+    <ctl name="Headphone Volume" value="60" />
+    <ctl name="ADCL Mixer MIC1L Switch" value="0" />
+    <ctl name="ADCL Mixer MIC2L Switch" value="0" />
+    <ctl name="ADCL Mixer MIC3L Switch" value="0" />
+    <ctl name="ADCR Mixer MIC1R Switch" value="0" />
+    <ctl name="ADCR Mixer MIC2R Switch" value="0" />
+    <ctl name="ADCR Mixer MIC3R Switch" value="0" />
+    <ctl name="MIC1 MIC1 On" value="0" />
+    <ctl name="MIC2 MIC2 On" value="0" />
+    <ctl name="MIC3 MIC3 On" value="0" />
+
+    <!-- ########## Building blocks (stock) ########## -->
+    <path name="route-ap-tx">
+        <ctl name="AudioMixer Mixer En" value="On" />
+        <ctl name="AudioMixer AP0 En" value="On" />
+        <ctl name="AudioMixer CH1 Mixer En" value="On" />
+        <ctl name="AudioMixer CH2 Mixer En" value="Off" />
+        <ctl name="AudioMixer CH3 Mixer En" value="Off" />
+        <ctl name="AudioMixer CH4 Mixer En" value="Off" />
+        <ctl name="MonoMix Mode" value="Disable" />
+    </path>
+
+    <path name="route-ap-rx">
+        <ctl name="AudioMixer Mixer En" value="On" />
+        <ctl name="AudioMixer AP0 En" value="On" />
+        <ctl name="AudioMixer CH1 DOUT Select" value="AIF4IN" />
+    </path>
+
+    <path name="route-ap-bt">
+        <ctl name="AudioMixer Mixer En" value="On" />
+        <ctl name="AudioMixer SRC2 En" value="Off" />
+        <ctl name="AudioMixer SRC3 En" value="On" />
+        <ctl name="AudioMixer CH1 Mixer En" value="On" />
+        <ctl name="AudioMixer CH2 Mixer En" value="Off" />
+        <ctl name="AudioMixer CH3 Mixer En" value="Off" />
+        <ctl name="AudioMixer CH4 Mixer En" value="Off" />
+        <ctl name="AudioMixer RMIX1 En" value="Off" />
+        <ctl name="AudioMixer RMIX2 En" value="On" />
+        <ctl name="AudioMixer CH3 Rec En" value="On" />
+        <ctl name="AudioMixer CH1 DOUT Select" value="RMIX_OUT" />
+        <ctl name="AudioMixer CH3 DOUT Select" value="DMIX_OUT" />
+    </path>
+
+    <path name="route-cp">
+        <ctl name="AudioMixer Mixer En" value="On" />
+        <ctl name="AudioMixer SRC2 En" value="On" />
+        <ctl name="AudioMixer SRC3 En" value="Off" />
+        <ctl name="AudioMixer CH1 Mixer En" value="On" />
+        <ctl name="AudioMixer CH2 Mixer En" value="On" />
+        <ctl name="AudioMixer CH3 Mixer En" value="Off" />
+        <ctl name="AudioMixer CH4 Mixer En" value="Off" />
+        <ctl name="AudioMixer RMIX1 En" value="Off" />
+        <ctl name="AudioMixer RMIX2 En" value="Off" />
+        <ctl name="AudioMixer CH3 Rec En" value="Off" />
+        <ctl name="AudioMixer CH1 DOUT Select" value="RMIX_OUT" />
+        <ctl name="AudioMixer CH2 DOUT Select" value="AIF4IN" />
+        <ctl name="MonoMix Mode" value="L" />
+    </path>
+
+    <path name="route-cp-bt">
+        <ctl name="AudioMixer Mixer En" value="On" />
+        <ctl name="AudioMixer SRC2 En" value="On" />
+        <ctl name="AudioMixer SRC3 En" value="Off" />
+        <ctl name="AudioMixer CH1 Mixer En" value="On" />
+        <ctl name="AudioMixer CH2 Mixer En" value="On" />
+        <ctl name="AudioMixer CH3 Mixer En" value="Off" />
+        <ctl name="AudioMixer CH4 Mixer En" value="Off" />
+        <ctl name="AudioMixer RMIX1 En" value="Off" />
+        <ctl name="AudioMixer RMIX2 En" value="Off" />
+        <ctl name="AudioMixer CH3 Rec En" value="On" />
+        <ctl name="AudioMixer CH1 DOUT Select" value="RMIX_OUT" />
+        <ctl name="AudioMixer CH2 DOUT Select" value="AIF3IN" />
+        <ctl name="AudioMixer CH3 DOUT Select" value="DMIX_OUT" />
+    </path>
+
+    <path name="dev-speaker">
+        <ctl name="HP HP On" value="0" />
+        <ctl name="EP EP On" value="0" />
+    </path>
+
+    <path name="dev-handset">
+        <ctl name="HP HP On" value="0" />
+        <ctl name="EP EP On" value="1" />
+        <ctl name="DAC Gain" value="128" />
+        <ctl name="Earphone Volume" value="6" />
+    </path>
+
+    <path name="dev-headset">
+        <ctl name="EP EP On" value="0" />
+        <ctl name="HP HP On" value="1" />
+        <ctl name="DAC Gain" value="114" />
+        <ctl name="Headphone Volume" value="60" />
+    </path>
+
+    <path name="dev-speaker-headset">
+        <ctl name="EP EP On" value="0" />
+        <ctl name="HP HP On" value="1" />
+        <ctl name="DAC Gain" value="114" />
+        <ctl name="Headphone Volume" value="60" />
+    </path>
+
+    <path name="dev-codec-out-disable">
+        <ctl name="HP HP On" value="0" />
+        <ctl name="EP EP On" value="0" />
+    </path>
+
+    <path name="dev-main-mic">
+        <ctl name="ADCL Mixer MIC1L Switch" value="1" />
+        <ctl name="ADCR Mixer MIC1R Switch" value="1" />
+        <ctl name="MIC1 MIC1 On" value="1" />
+    </path>
+
+    <path name="dev-2nd-mic">
+        <ctl name="ADCL Mixer MIC2L Switch" value="1" />
+        <ctl name="ADCR Mixer MIC2R Switch" value="1" />
+        <ctl name="MIC2 MIC2 On" value="1" />
+    </path>
+
+    <!-- L: main mic, R: 2nd mic -->
+    <path name="dev-dual-mic">
+        <ctl name="ADCL Mixer MIC1L Switch" value="1" />
+        <ctl name="ADCR Mixer MIC2R Switch" value="1" />
+        <ctl name="MIC1 MIC1 On" value="1" />
+        <ctl name="MIC2 MIC2 On" value="1" />
+    </path>
+
+    <path name="dev-headset-mic">
+        <ctl name="ADCL Mixer MIC3L Switch" value="1" />
+        <ctl name="ADCR Mixer MIC3R Switch" value="1" />
+        <ctl name="MIC3 MIC3 On" value="1" />
+    </path>
+
+    <!-- ########## Playback (HAL snd devices) ########## -->
+    <path name="none">
+    </path>
+
+    <path name="earpiece">
+        <path name="route-ap-tx" />
+        <path name="dev-handset" />
+    </path>
+
+    <path name="speaker">
+        <path name="route-ap-tx" />
+        <path name="dev-speaker" />
+    </path>
+
+    <path name="headphones">
+        <path name="route-ap-tx" />
+        <path name="dev-headset" />
+    </path>
+
+    <path name="speaker-and-headphones">
+        <path name="route-ap-tx" />
+        <path name="dev-speaker-headset" />
+    </path>
+
+    <path name="bt-sco-headset">
+        <path name="route-ap-bt" />
+        <path name="dev-codec-out-disable" />
+    </path>
+
+    <!-- voice calls: route-cp (needs the modem, RIL is not up yet) -->
+    <path name="voice-earpiece">
+        <path name="route-cp" />
+        <path name="dev-handset" />
+    </path>
+    <path name="voice-earpiece-wb">
+        <path name="voice-earpiece" />
+    </path>
+    <path name="voice-speaker">
+        <path name="route-cp" />
+        <path name="dev-speaker" />
+    </path>
+    <path name="voice-speaker-wb">
+        <path name="voice-speaker" />
+    </path>
+    <path name="voice-headphones">
+        <path name="route-cp" />
+        <path name="dev-headset" />
+    </path>
+    <path name="voice-headphones-wb">
+        <path name="voice-headphones" />
+    </path>
+    <path name="voice-bt-sco-headset">
+        <path name="route-cp-bt" />
+        <path name="dev-codec-out-disable" />
+    </path>
+    <path name="voice-bt-sco-headset-wb">
+        <path name="voice-bt-sco-headset" />
+    </path>
+    <path name="hdmi">
+    </path>
+    <path name="speaker-and-hdmi">
+        <path name="speaker" />
+    </path>
+
+    <!-- ########## Capture ########## -->
+    <path name="earpiece-mic">
+        <path name="route-ap-rx" />
+        <path name="dev-main-mic" />
+    </path>
+    <path name="speaker-mic">
+        <path name="route-ap-rx" />
+        <path name="dev-main-mic" />
+    </path>
+    <path name="headset-mic">
+        <path name="route-ap-rx" />
+        <path name="dev-headset-mic" />
+    </path>
+    <path name="voice-speaker-mic">
+        <path name="route-ap-rx" />
+        <path name="dev-dual-mic" />
+    </path>
+    <path name="voice-mic">
+        <path name="dev-main-mic" />
+    </path>
+    <path name="voice-earpiece-mic">
+        <path name="dev-main-mic" />
+    </path>
+    <path name="voice-earpiece-mic-wb">
+        <path name="dev-main-mic" />
+    </path>
+    <path name="voice-speaker-mic-wb">
+        <path name="dev-dual-mic" />
+    </path>
+    <path name="voice-headset-mic">
+        <path name="dev-headset-mic" />
+    </path>
+    <path name="voice-headset-mic-wb">
+        <path name="dev-headset-mic" />
+    </path>
+    <path name="voice-bt-sco-mic">
+    </path>
+    <path name="voice-bt-sco-mic-wb">
+    </path>
+    <path name="hdmi-mic">
+    </path>
+    <path name="bt-sco-mic">
+    </path>
+    <path name="camcorder-mic">
+        <path name="route-ap-rx" />
+        <path name="dev-dual-mic" />
+    </path>
+    <path name="voice-rec-headset-mic">
+        <path name="route-ap-rx" />
+        <path name="dev-headset-mic" />
+    </path>
+    <path name="voice-rec-mic">
+        <path name="route-ap-rx" />
+        <path name="dev-main-mic" />
+    </path>
+    <path name="loopback-aec">
+    </path>
+</mixer>

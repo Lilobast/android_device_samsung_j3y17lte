@@ -88,6 +88,17 @@ OVERRIDE_RS_DRIVER := libRSDriverArm.so
 # Without this Pie falls back to a built-in 44.1 kHz default the codec rejects.
 USE_XML_AUDIO_POLICY_CONF := 1
 
+# Audio: open-source Samsung audio HAL (hardware/audio-hal-samsung-hardware, from the 24.0 port) on the
+# universal7570-cod9002x card, TFA9896 speaker amplifier (hsi2c_0, address 0x34) through the open TFA
+# library with the stock Tfa9896.cnt container, call audio through the open RIL client (libvndsecril-client)
+TARGET_AUDIOHAL_VARIANT := samsung-exynos7570
+TARGET_SECRIL_VARIANT := samsung-exynos7570
+BOARD_USE_VNDSECRIL := true
+# The stock Pie RIL serves the VND_Multiclient socket
+TARGET_USES_VND_SECRIL := true
+BOARD_USE_SPKAMP := true
+TARGET_BOARD_TFA_MODEL := 9896
+
 # Bluetooth (SCSC mx140): AOSP bluetooth@1.0 HAL + open-source libbt-vendor (hardware/samsung_slsi/libbt)
 BOARD_HAVE_BLUETOOTH := true
 BOARD_HAVE_BLUETOOTH_SLSI := true
@@ -116,8 +127,7 @@ BOARD_CHARGING_MODE_BOOTING_LPM := /sys/class/power_supply/battery/batt_lp_charg
 TARGET_LD_SHIM_LIBS += \
     /vendor/bin/hw/gpsd|libshim_gps.so \
     /vendor/lib/libsec-ril.so|libshim_ril.so \
-    /vendor/lib/libsec-ril-dsds.so|libshim_ril.so \
-    /system/lib/libaudioroute.so|libshim_audio.so
+    /vendor/lib/libsec-ril-dsds.so|libshim_ril.so
 
 # Lineage hardware
 BOARD_HARDWARE_CLASS += hardware/samsung/lineagehw

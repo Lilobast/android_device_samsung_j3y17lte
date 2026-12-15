@@ -84,7 +84,8 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     audio.a2dp.default \
     audio.r_submix.default \
-    audio.usb.default
+    audio.usb.default \
+    libtinycompress
 
 # AOSP libraries the stock vendor HALs link against but nothing in the
 # LineageOS system pulls in (found with scripts/19-missing-libs.sh)
@@ -125,6 +126,13 @@ PRODUCT_PACKAGES += \
     camera.device@3.5-impl \
     android.hardware.keymaster@3.0-impl \
     libclearkeycasplugin
+
+# DRM: AOSP default service and ClearKey from source; Widevine is stock
+PRODUCT_PACKAGES += \
+    android.hardware.drm@1.0-impl \
+    android.hardware.drm@1.0-service \
+    android.hardware.drm@1.3-service.clearkey
+
 # (libaudioroute comes from stock: the Samsung audio HAL needs audio_route_get_mixer_ctl)
 
 # Camera: AOSP legacy provider service loading the stock camera.universal7570
@@ -198,16 +206,6 @@ PRODUCT_PACKAGES += \
 # (NFC permission xmls and libnfc-sec-vendor.conf come from the stock vendor)
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/nfc/libnfc-nci.conf:system/etc/libnfc-nci.conf
-
-# USB: R's UsbDeviceManager owns the mode ("No data transfer" = MTP gadget without the MTP server).
-# Forcing persist.sys.usb.config=mtp from init made files transfer while Settings showed "No data transfer".
-# adb is off until the user enables USB debugging in Developer options.
-ifeq ($(TARGET_BUILD_VARIANT),user)
-PRODUCT_DEFAULT_PROPERTY_OVERRIDES += persist.sys.usb.config=none
-else
-# Bring-up builds: adb on from first boot (still needs the RSA prompt to be accepted)
-PRODUCT_DEFAULT_PROPERTY_OVERRIDES += persist.sys.usb.config=mtp,adb
-endif
 
 # Proprietary files
 $(call inherit-product, vendor/samsung/j3y17lte/j3y17lte-vendor.mk)

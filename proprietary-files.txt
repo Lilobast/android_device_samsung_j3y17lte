@@ -5,8 +5,6 @@
 vendor/bin/cbd
 vendor/bin/hw/android.hardware.audio@2.0-service
 vendor/bin/hw/android.hardware.configstore@1.1-service
-vendor/bin/hw/android.hardware.drm@1.0-service
-vendor/bin/hw/android.hardware.drm@1.1-service.clearkey
 vendor/bin/hw/android.hardware.drm@1.1-service.widevine
 vendor/bin/hw/android.hardware.gatekeeper@1.0-service
 vendor/bin/hw/android.hardware.graphics.allocator@2.0-service
@@ -46,8 +44,6 @@ vendor/etc/gnss/ca.pem
 vendor/etc/gnss/gps.cfg
 vendor/etc/init/android.hardware.audio@2.0-service.rc
 vendor/etc/init/android.hardware.configstore@1.1-service.rc
-vendor/etc/init/android.hardware.drm@1.0-service.rc
-vendor/etc/init/android.hardware.drm@1.1-service.clearkey.rc
 vendor/etc/init/android.hardware.drm@1.1-service.widevine.rc
 vendor/etc/init/android.hardware.gatekeeper@1.0-service.rc
 vendor/etc/init/android.hardware.graphics.allocator@2.0-service.rc
@@ -331,7 +327,6 @@ vendor/firmware/setfile_3l2.bin
 vendor/firmware/setfile_5e3.bin
 vendor/lib/android.hardware.gatekeeper@1.0-impl.so
 vendor/lib/egl/libGLES_mali.so
-vendor/lib/hw/android.hardware.drm@1.0-impl.so
 vendor/lib/hw/android.hardware.gnss@1.1-impl.so
 vendor/lib/hw/android.hardware.graphics.allocator@2.0-impl.so
 vendor/lib/hw/android.hardware.graphics.mapper@2.0-impl.so
@@ -339,7 +334,6 @@ vendor/lib/hw/android.hardware.memtrack@1.0-impl.so
 vendor/lib/hw/android.hardware.sensors@1.0-impl.so
 vendor/lib/hw/audio.primary.default.so
 vendor/lib/hw/audio.r_submix.default.so
-vendor/lib/hw/audio.usb.default.so
 vendor/lib/hw/gatekeeper.exynos7570.so
 vendor/lib/hw/gps.default.so
 vendor/lib/hw/gralloc.default.so
@@ -355,7 +349,6 @@ vendor/lib/libOpenCv.camera.samsung.so
 vendor/lib/lib_SoundAlive_3DPosition_ver202.so
 vendor/lib/lib_SoundAlive_SRC384_ver320.so
 vendor/lib/lib_soundaliveresampler.so
-vendor/lib/libalsautils.so
 vendor/lib/libavservices_minijail_vendor.so
 vendor/lib/libcrypto.so
 vendor/lib/libcsc.so
@@ -363,7 +356,6 @@ vendor/lib/libexynosutils.so
 vendor/lib/libexynosv4l2.so
 vendor/lib/libgui_vendor.so
 vendor/lib/libhumantracking_util.camera.samsung.so
-vendor/lib/libhwc2onfbadapter.so
 vendor/lib/libhwminijail.so
 vendor/lib/libion_exynos.so
 vendor/lib/libmpp.so
@@ -381,16 +373,13 @@ vendor/lib/libsomp.camera.samsung.so
 vendor/lib/libssl.so
 vendor/lib/libstainkiller.so
 vendor/lib/libteecl.so
-vendor/lib/libtinycompress.so
 vendor/lib/libucsengine.so
 vendor/lib/libuuid.so
 vendor/lib/libvndsecril-client.so
 vendor/lib/libwebrtc_audio_preprocessing.so
-vendor/lib/libwpa_client.so
 vendor/lib/libwrappergps.so
 vendor/lib/libwvhidl.so
 vendor/lib/libxcv.camera.samsung.so
-vendor/lib/mediadrm/libdrmclearkeyplugin.so
 vendor/lib/mediadrm/libwvdrmengine.so
 vendor/lib/nfc_nci_sec.so
 vendor/lib/soundfx/libLifevibes_lvverx.so

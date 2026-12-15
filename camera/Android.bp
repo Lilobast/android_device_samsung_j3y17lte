@@ -1,0 +1,17 @@
+// Galaxy J3 2017: torch-only camera HAL module (see torch_camera.cpp). Loaded by
+// android.hardware.camera.provider-service.lineage (hw_get_module "camera" -> camera.universal7570).
+cc_library_shared {
+    name: "camera.universal7570",
+    relative_install_path: "hw",
+    vendor: true,
+    srcs: ["torch_camera.cpp"],
+    header_libs: ["libhardware_headers"],
+    shared_libs: [
+        "libcamera_metadata",
+        "liblog",
+    ],
+    cflags: [
+        "-Wall",
+        "-Werror",
+    ],
+}

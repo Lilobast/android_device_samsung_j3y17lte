@@ -1,0 +1,59 @@
+// Copyright (C) 2026 The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+
+// Mesa Panfrost (EGL/GLES for the Mali-T720 on the kernel panfrost driver), cross-built with Meson outside Soong
+// (los24/work/phase5/mesa-android-build.sh: -Dgallium-drivers=panfrost -Degl-lib-suffix=_mesa, API 35) and
+// installed as prebuilts. The .so files are not in git: refresh them with ./update-prebuilts.sh (from the
+// Meson install prefix, or from a phone that runs the tested build).
+// Own namespace: external/mesa3d may define modules with the same names.
+soong_namespace {
+}
+
+cc_defaults {
+    name: "j3_mesa_prebuilt_defaults",
+    vendor: true,
+    compile_multilib: "both",
+    check_elf_files: false,
+    strip: {
+        none: true,
+    },
+}
+
+cc_prebuilt_library_shared {
+    name: "libgallium_dri",
+    defaults: ["j3_mesa_prebuilt_defaults"],
+    arch: {
+        arm64: { srcs: ["prebuilt/lib64/libgallium_dri.so"] },
+        arm: { srcs: ["prebuilt/lib/libgallium_dri.so"] },
+    },
+}
+
+cc_prebuilt_library_shared {
+    name: "libEGL_mesa",
+    defaults: ["j3_mesa_prebuilt_defaults"],
+    relative_install_path: "egl",
+    arch: {
+        arm64: { srcs: ["prebuilt/lib64/egl/libEGL_mesa.so"] },
+        arm: { srcs: ["prebuilt/lib/egl/libEGL_mesa.so"] },
+    },
+}
+
+cc_prebuilt_library_shared {
+    name: "libGLESv1_CM_mesa",
+    defaults: ["j3_mesa_prebuilt_defaults"],
+    relative_install_path: "egl",
+    arch: {
+        arm64: { srcs: ["prebuilt/lib64/egl/libGLESv1_CM_mesa.so"] },
+        arm: { srcs: ["prebuilt/lib/egl/libGLESv1_CM_mesa.so"] },
+    },
+}
+
+cc_prebuilt_library_shared {
+    name: "libGLESv2_mesa",
+    defaults: ["j3_mesa_prebuilt_defaults"],
+    relative_install_path: "egl",
+    arch: {
+        arm64: { srcs: ["prebuilt/lib64/egl/libGLESv2_mesa.so"] },
+        arm: { srcs: ["prebuilt/lib/egl/libGLESv2_mesa.so"] },
+    },
+}

@@ -373,6 +373,7 @@ on boot
 # Permissions for  LSI NFC
     chmod 0660 /dev/sec-nfc
     chown nfc nfc /dev/sec-nfc
+    mkdir /data/vendor/nfc 0770 nfc nfc
 # NFC : EFS section for NFC Resonant Frequency
     mkdir /efs/sec_efs/nfc 0700 nfc nfc
 

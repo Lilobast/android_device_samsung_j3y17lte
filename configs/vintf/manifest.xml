@@ -242,15 +242,6 @@
             <instance>slot1</instance>
         </interface>
     </hal>
-    <hal format="hidl">
-        <name>android.hardware.nfc</name>
-        <transport>hwbinder</transport>
-        <version>1.1</version>
-        <interface>
-            <name>INfc</name>
-            <instance>default</instance>
-        </interface>
-    </hal>
     <!-- Samsung RIL / NFC / GNSS extension interfaces (registered by the stock services; declared so the
          manifest can be enforced) -->
     <hal format="hidl">
@@ -297,15 +288,6 @@
         <interface>
             <name>IOemHook</name>
             <instance>slot1</instance>
-        </interface>
-    </hal>
-    <hal format="hidl">
-        <name>vendor.samsung.hardware.nfc</name>
-        <transport>hwbinder</transport>
-        <version>1.1</version>
-        <interface>
-            <name>ISecNfc</name>
-            <instance>default</instance>
         </interface>
     </hal>
 </manifest>

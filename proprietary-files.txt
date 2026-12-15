@@ -14,7 +14,6 @@ vendor/bin/hw/gpsd
 vendor/bin/hw/macloader
 vendor/bin/hw/mfgloader
 vendor/bin/hw/rild
-vendor/bin/hw/sec.android.hardware.nfc@1.1-service
 vendor/bin/hw/vendor.samsung.hardware.gnss@1.0-service
 vendor/bin/hw/vendor.samsung.hardware.radio.configsvc@1.0-service
 vendor/bin/hw/vendor.samsung_slsi.hardware.configstore@1.0-service
@@ -52,7 +51,6 @@ vendor/etc/init/icd.rc
 vendor/etc/init/init.gps.rc
 vendor/etc/init/init.vendor.rilchip.rc
 vendor/etc/init/init.vendor.rilcommon.rc
-vendor/etc/init/sec.android.hardware.nfc@1.1-service.rc
 vendor/etc/init/vendor.samsung.hardware.gnss@1.0-service.rc
 vendor/etc/init/vendor.samsung.hardware.radio.configsvc@1.0-service.rc
 vendor/etc/init/vendor.samsung.security.wvkprov_server@1.0-service.rc
@@ -241,16 +239,12 @@ vendor/etc/nxp/voiceexperience/mVoIPSec/Tx_ControlParams_WIDEBAND_WIRED_HEADSET.
 vendor/etc/permissions/android.hardware.bluetooth.xml
 vendor/etc/permissions/android.hardware.bluetooth_le.xml
 vendor/etc/permissions/android.hardware.location.gps.xml
-vendor/etc/permissions/android.hardware.nfc.hce.xml
-vendor/etc/permissions/android.hardware.nfc.hcef.xml
-vendor/etc/permissions/android.hardware.nfc.xml
 vendor/etc/permissions/android.hardware.telephony.gsm.xml
 vendor/etc/permissions/android.hardware.touchscreen.multitouch.jazzhand.xml
 vendor/etc/permissions/android.hardware.usb.accessory.xml
 vendor/etc/permissions/android.hardware.usb.host.xml
 vendor/etc/permissions/android.hardware.wifi.direct.xml
 vendor/etc/permissions/android.hardware.wifi.xml
-vendor/etc/permissions/com.android.nfc_extras.xml
 vendor/etc/permissions/com.nxp.mifare.xml
 vendor/etc/permissions/handheld_core_hardware.xml
 vendor/etc/playback_record_audio_policy_configuration.xml
@@ -376,7 +370,6 @@ vendor/lib/libwrappergps.so
 vendor/lib/libwvhidl.so
 vendor/lib/libxcv.camera.samsung.so
 vendor/lib/mediadrm/libwvdrmengine.so
-vendor/lib/nfc_nci_sec.so
 vendor/lib/soundfx/libLifevibes_lvverx.so
 vendor/lib/soundfx/libLifevibes_lvvetx.so
 vendor/lib/soundfx/libaudioeffectoffload.so
@@ -456,7 +449,6 @@ lib/vendor.samsung.hardware.camera.device@3.3.so
 lib/vendor.samsung.hardware.camera.device@3.4.so
 lib/vendor.samsung.hardware.camera.provider@2.4.so
 lib/vendor.samsung.hardware.gnss@1.0.so
-lib/vendor.samsung.hardware.nfc@1.1.so
 lib/vendor.samsung.security.wvkprov_server@1.0.so
 lib/vendor.samsung_slsi.hardware.configstore-utils.so
 lib/vendor.samsung_slsi.hardware.configstore@1.0.so

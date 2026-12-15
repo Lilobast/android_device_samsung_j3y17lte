@@ -58,7 +58,7 @@
 /(vendor|system/vendor)/bin/hw/android\.hardware\.usb@1\.0-service32		u:object_r:hal_usb_default_exec:s0
 /(vendor|system/vendor)/bin/vendor\.samsung\.security\.sem@1\.0-service		u:object_r:hal_sem_default_exec:s0
 /(vendor|system/vendor)/bin/vendor\.samsung\.security\.drk@1\.0-service		u:object_r:hal_drk_default_exec:s0
-/(vendor|system/vendor)/bin/hw/sec\.android\.hardware\.nfc@1\.1-service		u:object_r:hal_nfc_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.nfc@1\.2-service\.samsung		u:object_r:hal_nfc_default_exec:s0
 /(vendor|system/vendor)/bin/vendor\.samsung\.security\.wsm@1\.0-service		u:object_r:hal_wsm_default_exec:s0
 /(vendor|system/vendor)/bin/hw/nxp\.android\.hardware\.nfc@1\.1-service		u:object_r:hal_nfc_default_exec:s0
 /(vendor|system/vendor)/lib(64)?/hw/[a-zA-Z0-9_\-.]+\.exynos[0-9]*\.so		u:object_r:same_process_hal_file:s0

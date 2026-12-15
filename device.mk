@@ -197,13 +197,18 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     charger_res_images
 
-# NFC (Samsung S3NRN81 via the stock sec.android.hardware.nfc@1.1-service HAL)
+# NFC: Samsung S3NRN81 (/dev/sec-nfc) with LineageOS's open-source Samsung NFC HAL (hardware/samsung/nfc).
+# Firmware, RF registers and libnfc-sec-vendor.conf are stock data files.
 PRODUCT_PACKAGES += \
+    android.hardware.nfc@1.2-service.samsung \
     com.android.nfc_extras \
     NfcNci \
     Tag
-# (NFC permission xmls and libnfc-sec-vendor.conf come from the stock vendor)
 PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.nfc.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.xml \
+    frameworks/native/data/etc/android.hardware.nfc.hce.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.hce.xml \
+    frameworks/native/data/etc/android.hardware.nfc.hcef.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.hcef.xml \
+    frameworks/native/data/etc/com.android.nfc_extras.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/com.android.nfc_extras.xml \
     $(LOCAL_PATH)/configs/nfc/libnfc-nci.conf:system/etc/libnfc-nci.conf
 
 # Sensors: stock Samsung kernel drivers (K2HH accelerometer, GP2AP070S/STK3013 proximity) as input devices,

@@ -13,6 +13,9 @@ TARGET_RECOVERY_DEVICE_MODULES := libinit_j3y17lte
 # Install-time variant handling (model check, J330G without NFC)
 TARGET_RELEASETOOLS_EXTENSIONS := $(DEVICE_PATH)
 
+# FM radio: LineageOS FMRadio with the S610 JNI in fmradio/ (skips the app's MediaTek JNI)
+BOARD_HAVE_SLSI_FM := true
+
 # Platform
 BOARD_VENDOR := samsung
 TARGET_BOARD_PLATFORM := exynos5

@@ -1,0 +1,12 @@
+// FM radio JNI for LineageOS' FMRadio app on the Exynos 7570's S610 tuner (V4L2, /dev/radio0).
+// Replaces the app's MediaTek JNI (BOARD_HAVE_SLSI_FM := true skips it).
+cc_library_shared {
+    name: "libfmjni",
+    srcs: ["libfm_s610.cpp"],
+    shared_libs: [
+        "liblog",
+        "libnativehelper",
+    ],
+    header_libs: ["jni_headers"],
+    cflags: ["-Wall", "-Werror"],
+}

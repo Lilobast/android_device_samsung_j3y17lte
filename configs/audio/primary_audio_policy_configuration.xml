@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Galaxy J3 2017: primary module of the LineageOS Samsung audio HAL (audio.primary.universal7570).
-     Adapted from universal7870-common's audio_policy_configuration_oss.xml (no HDMI, aux or FM on this phone). -->
+     Adapted from universal7870-common's audio_policy_configuration_oss.xml (no HDMI or aux; FM tuner on the Exynos 7570's S610). -->
 <module name="primary" halVersion="3.0">
     <attachedDevices>
         <item>Earpiece</item>
@@ -8,6 +8,7 @@
         <item>Built-In Mic</item>
         <item>Built-In Back Mic</item>
         <item>Voice Call Mic</item>
+        <item>FM Tuner</item>
     </attachedDevices>
 
     <defaultOutputDevice>Speaker</defaultOutputDevice>
@@ -74,6 +75,10 @@
                      samplingRates="8000,16000,48000"
                      channelMasks="AUDIO_CHANNEL_IN_MONO,AUDIO_CHANNEL_IN_STEREO,AUDIO_CHANNEL_IN_VOICE_UPLINK,AUDIO_CHANNEL_IN_VOICE_DNLINK"/>
         </devicePort>
+        <devicePort tagName="FM Tuner" type="AUDIO_DEVICE_IN_FM_TUNER" role="source">
+            <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="48000" channelMasks="AUDIO_CHANNEL_IN_STEREO"/>
+        </devicePort>
     </devicePorts>
 
     <routes>
@@ -83,6 +88,6 @@
         <route sink="Wired Headphone" type="mix" sources="primary-out,fast"/>
         <route sink="Bt Sco All" type="mix" sources="primary-out,fast"/>
         <route sink="primary-in" type="mix"
-               sources="Built-In Mic,Built-In Back Mic,Wired Headset Mic,Bt Sco Headset Mic,Voice Call Mic"/>
+               sources="Built-In Mic,Built-In Back Mic,Wired Headset Mic,Bt Sco Headset Mic,Voice Call Mic,FM Tuner"/>
     </routes>
 </module>

@@ -300,4 +300,32 @@
     </path>
     <path name="loopback-aec">
     </path>
+
+    <!-- ########## FM radio (stock): the S610 tuner audio enters the AUDMIXER on CH3 ########## -->
+    <path name="route-ap-bt-codec">
+        <ctl name="AudioMixer Mixer En" value="On" />
+        <ctl name="AudioMixer SRC2 En" value="Off" />
+        <ctl name="AudioMixer SRC3 En" value="On" />
+        <ctl name="AudioMixer CH1 Mixer En" value="On" />
+        <ctl name="AudioMixer CH2 Mixer En" value="Off" />
+        <ctl name="AudioMixer CH3 Mixer En" value="On" />
+        <ctl name="AudioMixer CH4 Mixer En" value="Off" />
+        <ctl name="AudioMixer RMIX1 En" value="Off" />
+        <ctl name="AudioMixer RMIX2 En" value="On" />
+        <ctl name="AudioMixer CH3 Rec En" value="On" />
+        <ctl name="AudioMixer CH1 DOUT Select" value="RMIX_OUT" />
+        <ctl name="AudioMixer CH3 DOUT Select" value="DMIX_OUT" />
+    </path>
+    <path name="fm_radio-speaker">
+        <path name="route-ap-bt-codec" />
+        <path name="dev-speaker" />
+    </path>
+    <path name="fm_radio-headset">
+        <path name="route-ap-bt-codec" />
+        <path name="dev-headset" />
+    </path>
+    <path name="fm_radio-fm-recording">
+        <path name="route-ap-bt-codec" />
+        <ctl name="AudioMixer CH3 Rec En" value="On" />
+    </path>
 </mixer>

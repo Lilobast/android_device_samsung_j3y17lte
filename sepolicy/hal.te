@@ -58,3 +58,6 @@ allow surfaceflinger hal_graphics_composer_default:file r_file_perms;
 allow hal_camera_default sysfs_front_flash:file rw_file_perms;
 allow system_app sysfs_front_flash:file rw_file_perms;
 allow init sysfs_front_flash:file { getattr setattr };
+
+# FM radio: LineageOS FMRadio (platform_app) drives the S610 tuner through libfmjni
+allow platform_app fm_radio_device:chr_file rw_file_perms;

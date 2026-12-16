@@ -164,6 +164,11 @@ PRODUCT_PROPERTY_OVERRIDES += ro.vendor.camera.hal1_only=true
 PRODUCT_PROPERTY_OVERRIDES += ro.vendor.camera.front_flash_node=/sys/class/camera/flash/front_torch_flash
 PRODUCT_PACKAGES += FrontFlashTile
 
+# FM radio (S610 tuner, headset cable as antenna)
+PRODUCT_PACKAGES += \
+    FMRadio \
+    libfmjni
+
 # Lineage: touch/keys
 PRODUCT_PACKAGES += \
     lineage.touch@1.0-service.samsung

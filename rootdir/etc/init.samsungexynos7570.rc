@@ -57,7 +57,8 @@ on post-fs-data
 
 # FM Radio
     chown system audio /dev/radio0
-    chmod 0660 /dev/radio0
+    # LineageOS FMRadio (platform_app, libfmjni) opens the tuner directly; SELinux limits who can
+    chmod 0666 /dev/radio0
 
 # Permissions Camera
     mkdir /data/camera 0770 cameraserver system

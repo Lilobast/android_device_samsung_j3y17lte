@@ -3658,7 +3658,11 @@ false_alarm:
         frames = read_and_process_frames(in, buffer, frames_rq);
         if (frames >= 0) {
             read_and_process_successful = true;
-            /* check_input_parameters() only accepts 16-bit PCM */
+            /* check_input_parameters() only accepts 16-bit PCM. The mic boost
+             * is for the microphones only, not for the FM tuner. */
+#ifdef FM_RADIO_ENABLED
+            if (!fm_radio_is_tuner_input(in))
+#endif
             apply_capture_gain((int16_t *)buffer,
                     frames * audio_stream_in_frame_size(stream) / sizeof(int16_t));
         }

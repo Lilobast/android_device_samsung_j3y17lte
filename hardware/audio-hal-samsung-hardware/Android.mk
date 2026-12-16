@@ -64,8 +64,10 @@ ifeq ($(BOARD_USE_SPKAMP), true)
 LOCAL_CFLAGS += -DSUPPORT_SPKAMP
 endif
 
-# FM radio: only some of the devices have a Silicon Labs si47xx tuner
+# FM radio: a Silicon Labs si47xx tuner, or the S610 tuner of the Exynos 7570
 ifeq ($(TARGET_BOARD_HAS_SILAB_FM), true)
+LOCAL_CFLAGS += -DFM_RADIO_ENABLED
+else ifeq ($(BOARD_HAVE_SLSI_FM), true)
 LOCAL_CFLAGS += -DFM_RADIO_ENABLED
 endif
 

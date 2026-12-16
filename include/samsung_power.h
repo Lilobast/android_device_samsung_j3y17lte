@@ -28,4 +28,11 @@ static const std::vector<std::string> cpuInteractivePaths = {
  */
 #define POWER_NO_INPUT_TOGGLE 1
 
+/* Hold the Mali-T720 at 666 MHz for 1.5 s after touch/launch hints: with a
+ * video on screen the stock HWC sends the shade and app layers to the GPU,
+ * and the lowest DVFS steps make the shade stutter. */
+#define GPU_BOOST_NODE "/sys/devices/11400000.mali/dvfs_min_lock"
+#define GPU_BOOST_FREQ "666"
+#define GPU_BOOST_DURATION_MS 1500
+
 #endif  // SAMSUNG_POWER_H

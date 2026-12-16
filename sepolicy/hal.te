@@ -46,3 +46,6 @@ hal_client_domain(mediacodec, hal_power)
 # 18.1 runtime (denials on build 13, permissive)
 # Audio HAL takes wakelocks through R's system_suspend HIDL service
 wakelock_use(hal_audio_default)
+
+# Power HAL holds the Mali GPU at a higher DVFS step after touch hints (GPU_BOOST_NODE)
+allow hal_power_default sysfs_ss_writable:file rw_file_perms;

@@ -49,3 +49,7 @@ wakelock_use(hal_audio_default)
 
 # Power HAL holds the Mali GPU at a higher DVFS step after touch hints (GPU_BOOST_NODE)
 allow hal_power_default sysfs_ss_writable:file rw_file_perms;
+
+# SurfaceFlinger reads the composer's /proc/<pid>/cmdline (client name for HWC calls)
+allow surfaceflinger hal_graphics_composer_default:dir search;
+allow surfaceflinger hal_graphics_composer_default:file r_file_perms;

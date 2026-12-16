@@ -3556,6 +3556,46 @@ static int in_set_gain(struct audio_stream_in *stream, float gain)
     return 0;
 }
 
+/*
+ * Capture gain. The cod9002x analog mic boost distorts and picks up
+ * interference well before recordings get loud enough, so the rest of the
+ * gain is digital: a fixed gain (ro.vendor.audio.capture_gain_db, default
+ * 12 dB, 0 disables) with a soft knee above -6 dBFS that rounds off peaks
+ * instead of clipping them.
+ */
+#define CAPTURE_GAIN_DEFAULT_DB 12
+#define CAPTURE_KNEE 0.5f
+
+static float capture_gain = -1.0f;
+
+static void apply_capture_gain(int16_t *samples, size_t count)
+{
+    if (capture_gain < 0.0f) {
+        int db = property_get_int32("ro.vendor.audio.capture_gain_db",
+                                    CAPTURE_GAIN_DEFAULT_DB);
+        if (db < 0) db = 0;
+        if (db > 30) db = 30;
+        capture_gain = powf(10.0f, db / 20.0f);
+        ALOGI("%s: capture gain %d dB", __func__, db);
+    }
+    if (capture_gain <= 1.0f)
+        return;
+
+    for (size_t i = 0; i < count; i++) {
+        float x = samples[i] * (capture_gain / 32768.0f);
+        float a = fabsf(x);
+        if (a > CAPTURE_KNEE) {
+            float y = CAPTURE_KNEE + (1.0f - CAPTURE_KNEE) *
+                      tanhf((a - CAPTURE_KNEE) / (1.0f - CAPTURE_KNEE));
+            x = x < 0.0f ? -y : y;
+        }
+        int v = (int)lrintf(x * 32767.0f);
+        if (v > 32767) v = 32767;
+        if (v < -32768) v = -32768;
+        samples[i] = (int16_t)v;
+    }
+}
+
 static ssize_t in_read(struct audio_stream_in *stream, void *buffer,
                        size_t bytes)
 {
@@ -3616,8 +3656,12 @@ false_alarm:
         * - discard unwanted channels
         */
         frames = read_and_process_frames(in, buffer, frames_rq);
-        if (frames >= 0)
+        if (frames >= 0) {
             read_and_process_successful = true;
+            /* check_input_parameters() only accepts 16-bit PCM */
+            apply_capture_gain((int16_t *)buffer,
+                    frames * audio_stream_in_frame_size(stream) / sizeof(int16_t));
+        }
     }
 
     /*

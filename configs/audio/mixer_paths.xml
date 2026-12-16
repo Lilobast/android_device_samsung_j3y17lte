@@ -140,9 +140,9 @@
         <ctl name="ADCR Mixer MIC1R Switch" value="1" />
         <ctl name="MIC1 MIC1 On" value="1" />
         <ctl name="MIC1 Volume" value="0" />
-        <ctl name="MIC1 Boost Volume" value="9" />
-        <ctl name="ADC Left Gain" value="128" />
-        <ctl name="ADC Right Gain" value="128" />
+        <ctl name="MIC1 Boost Volume" value="10" />
+        <ctl name="ADC Left Gain" value="140" />
+        <ctl name="ADC Right Gain" value="140" />
     </path>
 
     <path name="dev-2nd-mic">
@@ -150,9 +150,9 @@
         <ctl name="ADCR Mixer MIC2R Switch" value="1" />
         <ctl name="MIC2 MIC2 On" value="1" />
         <ctl name="MIC2 Volume" value="0" />
-        <ctl name="MIC2 Boost Volume" value="6" />
-        <ctl name="ADC Left Gain" value="127" />
-        <ctl name="ADC Right Gain" value="127" />
+        <ctl name="MIC2 Boost Volume" value="10" />
+        <ctl name="ADC Left Gain" value="140" />
+        <ctl name="ADC Right Gain" value="140" />
     </path>
 
     <!-- L: main mic, R: 2nd mic -->
@@ -162,11 +162,11 @@
         <ctl name="MIC1 MIC1 On" value="1" />
         <ctl name="MIC2 MIC2 On" value="1" />
         <ctl name="MIC1 Volume" value="0" />
-        <ctl name="MIC1 Boost Volume" value="9" />
+        <ctl name="MIC1 Boost Volume" value="10" />
         <ctl name="MIC2 Volume" value="0" />
-        <ctl name="MIC2 Boost Volume" value="6" />
-        <ctl name="ADC Left Gain" value="128" />
-        <ctl name="ADC Right Gain" value="127" />
+        <ctl name="MIC2 Boost Volume" value="10" />
+        <ctl name="ADC Left Gain" value="140" />
+        <ctl name="ADC Right Gain" value="140" />
     </path>
 
     <path name="dev-headset-mic">

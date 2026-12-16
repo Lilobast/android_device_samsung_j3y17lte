@@ -3,3 +3,5 @@ genfscon sysfs /devices/battery/power_supply u:object_r:sysfs_batteryinfo:s0
 genfscon sysfs /devices/10510000.speedy/i2c-4/4-0000/s2mpu06-charger/power_supply u:object_r:sysfs_batteryinfo:s0
 genfscon sysfs /devices/10510000.speedy/i2c-4/4-0000/s2mpu06-fuelgauge/power_supply u:object_r:sysfs_batteryinfo:s0
 genfscon sysfs /devices/virtual/sec/sec_key u:object_r:sysfs_sec_key:s0
+# Front LED torch node (KTD2692)
+genfscon sysfs /devices/virtual/camera/flash/front_torch_flash u:object_r:sysfs_front_flash:s0

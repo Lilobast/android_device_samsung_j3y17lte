@@ -160,6 +160,9 @@ PRODUCT_PACKAGES += \
 # Only the HAL1 device is published (patches-18.1 hardware_interfaces 0003): the stock HAL3 crashes in
 # configureStreams (QR reader, camera2 apps); camera2 then uses the framework legacy shim.
 PRODUCT_PROPERTY_OVERRIDES += ro.vendor.camera.hal1_only=true
+# Front LED (KTD2692) driven by the camera HIDL wrapper and the FrontFlashTile QS tile
+PRODUCT_PROPERTY_OVERRIDES += ro.vendor.camera.front_flash_node=/sys/class/camera/flash/front_torch_flash
+PRODUCT_PACKAGES += FrontFlashTile
 
 # Lineage: touch/keys
 PRODUCT_PACKAGES += \

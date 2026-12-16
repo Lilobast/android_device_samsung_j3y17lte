@@ -36,6 +36,7 @@ void vendor_load_properties() {
     const std::string bl = GetProperty("ro.boot.bootloader", "");
     std::string model;
     int sims = 1;
+    bool nfc = true;
 
     if (bl.rfind("J330FN", 0) == 0) {
         model = "SM-J330FN";
@@ -45,9 +46,11 @@ void vendor_load_properties() {
     } else if (bl.rfind("J330G", 0) == 0) {
         model = "SM-J330G";
         sims = 2;
+        nfc = false;  // no NFC chip on the J330G
     }
 
     if (!model.empty()) set_model(model);
     property_override("ro.multisim.simslotcount", std::to_string(sims));
     property_override("ro.vendor.multisim.simslotcount", std::to_string(sims));
+    property_override("ro.vendor.j3.nfc", nfc ? "1" : "0");
 }

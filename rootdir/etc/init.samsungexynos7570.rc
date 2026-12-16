@@ -611,3 +611,7 @@ on property:sys.tzdaemon=Ready
 
 on property:init.svc.tz_service=stopped
     setprop sys.tzdaemon NotReady
+
+# J330G: no NFC chip (ro.vendor.j3.nfc set by init/init_j3y17lte.cpp); the zip also drops the NFC features
+on property:init.svc.nfc_hal_service=running && property:ro.vendor.j3.nfc=0
+    stop nfc_hal_service

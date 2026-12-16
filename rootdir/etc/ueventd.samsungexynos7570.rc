@@ -166,3 +166,6 @@
 
 # Sensors: the multihal runs as system and reads the accelerometer/proximity input devices
 /dev/input/event*         0660   system     input
+# and switches the sensors on and sets their rate through these sysfs nodes
+/sys/devices/virtual/input/input*   enable       0660   system   input
+/sys/devices/virtual/input/input*   poll_delay   0660   system   input

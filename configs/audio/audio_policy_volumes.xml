@@ -83,8 +83,8 @@ volume index from 0 to 100.
     <volume stream="AUDIO_STREAM_MUSIC" deviceCategory="DEVICE_CATEGORY_SPEAKER">
         <point>1,-6400</point>
         <point>20,-4600</point>
-        <point>60,-2300</point>
-        <point>100,-600</point>
+        <point>60,-2400</point>
+        <point>100,-900</point>
     </volume>
     <volume stream="AUDIO_STREAM_MUSIC" deviceCategory="DEVICE_CATEGORY_EARPIECE"
                                         ref="DEFAULT_MEDIA_VOLUME_CURVE"/>

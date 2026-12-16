@@ -139,12 +139,20 @@
         <ctl name="ADCL Mixer MIC1L Switch" value="1" />
         <ctl name="ADCR Mixer MIC1R Switch" value="1" />
         <ctl name="MIC1 MIC1 On" value="1" />
+        <ctl name="MIC1 Volume" value="0" />
+        <ctl name="MIC1 Boost Volume" value="9" />
+        <ctl name="ADC Left Gain" value="128" />
+        <ctl name="ADC Right Gain" value="128" />
     </path>
 
     <path name="dev-2nd-mic">
         <ctl name="ADCL Mixer MIC2L Switch" value="1" />
         <ctl name="ADCR Mixer MIC2R Switch" value="1" />
         <ctl name="MIC2 MIC2 On" value="1" />
+        <ctl name="MIC2 Volume" value="0" />
+        <ctl name="MIC2 Boost Volume" value="6" />
+        <ctl name="ADC Left Gain" value="127" />
+        <ctl name="ADC Right Gain" value="127" />
     </path>
 
     <!-- L: main mic, R: 2nd mic -->
@@ -153,12 +161,22 @@
         <ctl name="ADCR Mixer MIC2R Switch" value="1" />
         <ctl name="MIC1 MIC1 On" value="1" />
         <ctl name="MIC2 MIC2 On" value="1" />
+        <ctl name="MIC1 Volume" value="0" />
+        <ctl name="MIC1 Boost Volume" value="9" />
+        <ctl name="MIC2 Volume" value="0" />
+        <ctl name="MIC2 Boost Volume" value="6" />
+        <ctl name="ADC Left Gain" value="128" />
+        <ctl name="ADC Right Gain" value="127" />
     </path>
 
     <path name="dev-headset-mic">
         <ctl name="ADCL Mixer MIC3L Switch" value="1" />
         <ctl name="ADCR Mixer MIC3R Switch" value="1" />
         <ctl name="MIC3 MIC3 On" value="1" />
+        <ctl name="MIC3 Volume" value="0" />
+        <ctl name="MIC3 Boost Volume" value="6" />
+        <ctl name="ADC Left Gain" value="136" />
+        <ctl name="ADC Right Gain" value="136" />
     </path>
 
     <!-- ########## Playback (HAL snd devices) ########## -->

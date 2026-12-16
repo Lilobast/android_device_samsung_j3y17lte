@@ -240,15 +240,14 @@ PRODUCT_COPY_FILES += \
 # Proprietary files
 $(call inherit-product, vendor/samsung/j3y17lte/j3y17lte-vendor.mk)
 
-# AOSP HIDL wrappers around the stock HALs (gatekeeper/keystore TEE modules,
-# gralloc and memtrack stay stock), built from source instead of Pie copies
+# AOSP HIDL wrappers around the stock HALs (gatekeeper/keystore TEE modules
+# and memtrack stay stock), built from source instead of Pie copies.
+# The graphics allocator/mapper stay the stock Pie builds: the AOSP ones broke
+# the camera (ion free failures) and made video playback stall the UI.
 PRODUCT_PACKAGES += \
     android.hardware.configstore@1.1-service \
     android.hardware.gatekeeper@1.0-impl \
     android.hardware.gatekeeper@1.0-service \
-    android.hardware.graphics.allocator@2.0-impl \
-    android.hardware.graphics.allocator@2.0-service \
-    android.hardware.graphics.mapper@2.0-impl \
     android.hardware.keymaster@3.0-service \
     android.hardware.memtrack@1.0-impl \
     android.hardware.memtrack@1.0-service \

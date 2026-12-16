@@ -4,6 +4,7 @@
 # --- Stock /system/vendor (HAL services, firmware, configs) ---
 vendor/bin/cbd
 vendor/bin/hw/android.hardware.drm@1.1-service.widevine
+vendor/bin/hw/android.hardware.graphics.allocator@2.0-service
 vendor/bin/hw/gpsd
 vendor/bin/hw/macloader
 vendor/bin/hw/mfgloader
@@ -27,6 +28,7 @@ vendor/etc/default_volume_tables.xml
 vendor/etc/gnss/ca.pem
 vendor/etc/gnss/gps.cfg
 vendor/etc/init/android.hardware.drm@1.1-service.widevine.rc
+vendor/etc/init/android.hardware.graphics.allocator@2.0-service.rc
 vendor/etc/init/icd.rc
 vendor/etc/init/init.gps.rc
 vendor/etc/init/init.vendor.rilchip.rc
@@ -108,6 +110,8 @@ vendor/firmware/setfile_3l2.bin
 vendor/firmware/setfile_5e3.bin
 vendor/lib/egl/libGLES_mali.so
 vendor/lib/hw/android.hardware.gnss@1.1-impl.so
+vendor/lib/hw/android.hardware.graphics.allocator@2.0-impl.so
+vendor/lib/hw/android.hardware.graphics.mapper@2.0-impl.so
 vendor/lib/hw/gatekeeper.exynos7570.so
 vendor/lib/hw/gps.default.so
 vendor/lib/hw/gralloc.default.so

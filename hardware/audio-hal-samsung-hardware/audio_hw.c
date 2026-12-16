@@ -3560,10 +3560,10 @@ static int in_set_gain(struct audio_stream_in *stream, float gain)
  * Capture gain. The cod9002x analog mic boost distorts and picks up
  * interference well before recordings get loud enough, so the rest of the
  * gain is digital: a fixed gain (ro.vendor.audio.capture_gain_db, default
- * 12 dB, 0 disables) with a soft knee above -6 dBFS that rounds off peaks
+ * 18 dB, 0 disables) with a soft knee above -6 dBFS that rounds off peaks
  * instead of clipping them.
  */
-#define CAPTURE_GAIN_DEFAULT_DB 12
+#define CAPTURE_GAIN_DEFAULT_DB 18
 #define CAPTURE_KNEE 0.5f
 
 static float capture_gain = -1.0f;

@@ -1,0 +1,53 @@
+/*
+ * Variant detection for the Galaxy J3 2017 (SM-J330F, SM-J330F/DS, SM-J330FN, SM-J330G, SM-J330G/DS).
+ * One build serves all of them: the model comes from the bootloader version (ro.boot.bootloader,
+ * e.g. J330FNXXS4CUD5), and sets ro.product.model and the number of SIM slots.
+ * The FN is single SIM only. The F and G are sold as both single and dual SIM, and the board
+ * has no SIM-count strap this kernel can read, so they get dual SIM (an empty second slot on
+ * single-SIM units).
+ */
+
+#include <string>
+
+#include <android-base/properties.h>
+#define _REALLY_INCLUDE_SYS__SYSTEM_PROPERTIES_H_
+#include <sys/_system_properties.h>
+
+#include "property_service.h"
+#include "vendor_init.h"
+
+using android::base::GetProperty;
+
+static void property_override(const std::string& name, const std::string& value) {
+    prop_info* pi = (prop_info*)__system_property_find(name.c_str());
+    if (pi != nullptr)
+        __system_property_update(pi, value.c_str(), value.size());
+    else
+        __system_property_add(name.c_str(), name.size(), value.c_str(), value.size());
+}
+
+static void set_model(const std::string& model) {
+    for (const char* part : {"", "system.", "vendor.", "odm.", "product.", "system_ext."}) {
+        property_override(std::string("ro.product.") + part + "model", model);
+    }
+}
+
+void vendor_load_properties() {
+    const std::string bl = GetProperty("ro.boot.bootloader", "");
+    std::string model;
+    int sims = 1;
+
+    if (bl.rfind("J330FN", 0) == 0) {
+        model = "SM-J330FN";
+    } else if (bl.rfind("J330F", 0) == 0) {
+        model = "SM-J330F";
+        sims = 2;
+    } else if (bl.rfind("J330G", 0) == 0) {
+        model = "SM-J330G";
+        sims = 2;
+    }
+
+    if (!model.empty()) set_model(model);
+    property_override("ro.multisim.simslotcount", std::to_string(sims));
+    property_override("ro.vendor.multisim.simslotcount", std::to_string(sims));
+}

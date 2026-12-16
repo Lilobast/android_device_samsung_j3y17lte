@@ -8,7 +8,7 @@ $(call inherit-product, vendor/lineage/config/common_full_phone.mk)
 PRODUCT_DEVICE := j3y17lte
 PRODUCT_NAME := lineage_j3y17lte
 PRODUCT_BRAND := samsung
-PRODUCT_MODEL := SM-J330FN
+PRODUCT_MODEL := SM-J330F
 PRODUCT_MANUFACTURER := samsung
 PRODUCT_GMS_CLIENTID_BASE := android-samsung
 

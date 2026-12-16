@@ -10,6 +10,8 @@ DEVICE_PATH := device/samsung/j3y17lte
 # One build for all J3 2017 variants: init/init_j3y17lte.cpp sets the model and SIM count
 TARGET_INIT_VENDOR_LIB := //$(DEVICE_PATH):libinit_j3y17lte
 TARGET_RECOVERY_DEVICE_MODULES := libinit_j3y17lte
+# Install-time variant handling (model check, J330G without NFC)
+TARGET_RELEASETOOLS_EXTENSIONS := $(DEVICE_PATH)
 
 # Platform
 BOARD_VENDOR := samsung

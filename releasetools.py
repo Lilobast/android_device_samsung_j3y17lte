@@ -23,16 +23,17 @@ def FullOTA_Assertions(info):
 
 
 def FullOTA_InstallEnd(info):
-  # The J330G has no NFC chip: drop the NFC feature files so apps and Settings don't offer it.
+  # Only the J330FN has an NFC chip (the N): on the J330F and J330G drop the NFC feature files so apps
+  # and Settings don't offer it.
   perms = '/tmp/j3sys/system/vendor/etc/permissions/'
   info.script.AppendExtra(
-      'if is_substring("J330G", %s) then\n'
-      '  ui_print("SM-J330G: no NFC, removing the NFC features");\n'
+      'if is_substring("J330G", %s) || (is_substring("J330F", %s) && !is_substring("J330FN", %s)) then\n'
+      '  ui_print("No NFC on this model, removing the NFC features");\n'
       '  mount("ext4", "EMMC", "%s", "/tmp/j3sys", "");\n'
       '  delete(%s);\n'
       '  unmount("/tmp/j3sys");\n'
       'endif;'
-      % (BL, SYSTEM, ', '.join('"%s%s"' % (perms, f) for f in NFC_FILES)))
+      % (BL, BL, BL, SYSTEM, ', '.join('"%s%s"' % (perms, f) for f in NFC_FILES)))
 
 
 def IncrementalOTA_Assertions(info):

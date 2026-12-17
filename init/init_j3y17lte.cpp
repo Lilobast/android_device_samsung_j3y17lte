@@ -43,10 +43,11 @@ void vendor_load_properties() {
     } else if (bl.rfind("J330F", 0) == 0) {
         model = "SM-J330F";
         sims = 2;
+        nfc = false;  // the N in J330FN is the NFC chip: the J330F has none
     } else if (bl.rfind("J330G", 0) == 0) {
         model = "SM-J330G";
         sims = 2;
-        nfc = false;  // no NFC chip on the J330G
+        nfc = false;  // no NFC chip on the J330G either
     }
 
     if (!model.empty()) set_model(model);

@@ -6,8 +6,7 @@
  * radio-s610.c), seeks through VIDIOC_S_HW_FREQ_SEEK (spacing in Hz). The demodulated audio reaches
  * the AUDMIXER and is captured by the audio HAL (AUDIO_DEVICE_IN_FM_TUNER), so this library only
  * drives the tuner. The app works in MHz (float) and "stations" of MHz * 10 (short).
- * RDS: a decoder for the programme service name and radio text is in (see readRds()), but
- * disabled: the tuner interrupt that delivers the blocks does not fire on this port.
+ * RDS: the programme service name and radio text are decoded here (see readRds()).
  */
 
 #define LOG_TAG "FmS610"
@@ -195,13 +194,13 @@ static jint setMute(JNIEnv*, jobject, jboolean mute) {
 
 /*
  * RDS. With V4L2_CID_S610_RDS_ON = 1 (raw mode, no in-kernel parser) read() returns RDS blocks of
- * 3 bytes: data LSB, data MSB, status (bits 0-2 block type A/B/C/C'/D, bits 3-4 corrected errors,
- * 3 = uncorrectable). The driver wakes readers once 16 blocks are queued, so readRds(), which the
+ * 3 bytes: data LSB, data MSB, status (bits 0-2 block type A=0 B=1 C/C'=2 D=3 from the driver's
+ * software decoder, bits 3-4 corrected errors, 3 = uncorrectable). The driver wakes readers once 16 blocks are queued, so readRds(), which the
  * app polls every 500 ms, only reads when poll() says data is there. Decoded here: the programme
  * service name (groups 0A/0B) and the radio text (groups 2A/2B).
  */
 static std::mutex sRdsLock;
-static uint16_t sBlk[5];                /* the last blocks A..D of the current group */
+static uint16_t sBlk[4];                /* the last blocks A..D of the current group */
 static uint8_t sBlkSeen;                /* bit n: block n received for the current group */
 static char sPs[9], sPsNew[9];
 static uint8_t sPsSegs;
@@ -299,8 +298,7 @@ static void rdsGroup() {
 static void rdsBlock(uint16_t data, uint8_t status) {
     int type = status & 0x7;
     int errors = (status >> 3) & 0x3;
-    if (type == 3) type = 2;              /* C' */
-    if (type > 4 || errors == 3) {
+    if (type > 3 || errors == 3) {
         if (type == 1) sBlkSeen = 0;      /* a bad block B loses the group */
         return;
     }
@@ -312,7 +310,7 @@ static void rdsBlock(uint16_t data, uint8_t status) {
     if (type == 1) sBlkSeen &= 1;
     sBlk[type] = data;
     sBlkSeen |= 1 << type;
-    if (type == 4 && (sBlkSeen & (1 << 1))) {
+    if (type == 3 && (sBlkSeen & (1 << 1))) {
         rdsGroup();
         sBlkSeen = 0;
     }
@@ -362,10 +360,7 @@ static jbyteArray getLrText(JNIEnv* env, jobject) {
 
 /* No alternative frequencies; the headset cable is the only antenna. */
 static jshort activeAf(JNIEnv*, jobject) { return 0; }
-/* Off for now: the driver only delivers RDS blocks from the tuner interrupt (INT_RDS_BYTES), which
- * never fires on this port (GIC 227 stays at 0), and enabling RDS takes a kernel wakelock. The
- * decoder above is ready for when it does. */
-static jint isRdsSupport(JNIEnv*, jobject) { return 0; }
+static jint isRdsSupport(JNIEnv*, jobject) { return 1; }
 static jint switchAntenna(JNIEnv*, jobject, jint) { return 0; }
 
 static const JNINativeMethod gMethods[] = {

@@ -54,4 +54,6 @@ void vendor_load_properties() {
     property_override("ro.multisim.simslotcount", std::to_string(sims));
     property_override("ro.vendor.multisim.simslotcount", std::to_string(sims));
     property_override("ro.vendor.j3.nfc", nfc ? "1" : "0");
+    // Android 11 also reads /vendor/etc/permissions/sku_<sku>/: the NFC feature files live in sku_nfc
+    property_override("ro.boot.product.vendor.sku", nfc ? "nfc" : "nonfc");
 }

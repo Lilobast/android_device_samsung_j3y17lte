@@ -10,7 +10,7 @@ DEVICE_PATH := device/samsung/j3y17lte
 # One build for all J3 2017 variants: init/init_j3y17lte.cpp sets the model and SIM count
 TARGET_INIT_VENDOR_LIB := //$(DEVICE_PATH):libinit_j3y17lte
 TARGET_RECOVERY_DEVICE_MODULES := libinit_j3y17lte
-# Install-time variant handling (model check, J330G without NFC)
+# Install-time checks (model, stock firmware version); NFC per model is handled at runtime
 TARGET_RELEASETOOLS_EXTENSIONS := $(DEVICE_PATH)
 
 # FM radio: LineageOS FMRadio with the S610 JNI in fmradio/ (skips the app's MediaTek JNI)

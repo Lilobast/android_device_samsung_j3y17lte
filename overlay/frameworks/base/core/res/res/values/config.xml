@@ -40,4 +40,7 @@
     <bool name="config_mobile_data_capable">true</bool>
     <bool name="config_voice_capable">true</bool>
     <bool name="config_sms_capable">true</bool>
+
+    <!-- VoLTE through PhhIms (device side; the carrier config still decides per SIM) -->
+    <bool name="config_device_volte_available">true</bool>
 </resources>

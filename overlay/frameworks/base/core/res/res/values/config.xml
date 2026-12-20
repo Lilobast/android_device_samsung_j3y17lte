@@ -43,4 +43,11 @@
 
     <!-- VoLTE through PhhIms (device side; the carrier config still decides per SIM) -->
     <bool name="config_device_volte_available">true</bool>
+
+    <!-- VoWiFi through the Iwlan app (the carrier config and the Wi-Fi calling setting decide per SIM) -->
+    <bool name="config_device_wfc_ims_available">true</bool>
+    <string name="config_wlan_data_service_package" translatable="false">com.google.android.iwlan</string>
+    <string name="config_wlan_data_service_class" translatable="false">com.google.android.iwlan.IwlanDataService</string>
+    <string name="config_wlan_network_service_package" translatable="false">com.google.android.iwlan</string>
+    <string name="config_wlan_network_service_class" translatable="false">com.google.android.iwlan.IwlanNetworkService</string>
 </resources>

@@ -40,3 +40,7 @@ ro.hdcp2.rx=tz
 ro.vendor.camera.external.disable=true
 
 # SIM slots: set per variant by init/init_j3y17lte.cpp (ro.multisim.simslotcount)
+
+# VoLTE / Wi-Fi calling toggles are offered whatever the carrier config says (the user still has to turn them on)
+persist.dbg.volte_avail_ovr=1
+persist.dbg.wfc_avail_ovr=1

@@ -282,10 +282,15 @@ PRODUCT_COPY_FILES += \
     frameworks/av/media/libstagefright/data/media_codecs_google_telephony.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs_google_telephony.xml \
     frameworks/av/media/libstagefright/data/media_codecs_google_video_le.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs_google_video_le.xml
 
-# VoLTE: PhhIms, phh's open-source IMS service (SIP over the carrier's IMS APN, AMR audio through
-# AudioRecord/AudioTrack), backported to Android 11 (packages/apps/PhhIms). Its overlay points the
-# Phone app's config_ims_mmtel_package at it; the IMS feature file above lets telephony bind it.
+# VoLTE and VoWiFi (sources in ims/, synced by scripts/50-sync-ims-18.1.sh):
+#  - PhhIms: phh's open-source IMS service (SIP over the carrier's IMS network, AMR audio through
+#    AudioRecord/AudioTrack), backported to Android 11. Its overlay points the Phone app's
+#    config_ims_mmtel_package at it; the IMS feature file above lets telephony bind it.
+#  - Iwlan: Google's Android 12 IWLAN app (IKEv2/IPsec tunnel to the carrier's ePDG as an IWLAN data and
+#    network service), backported to Android 11. The framework overlay points the wlan data/network
+#    service resources at it.
 PRODUCT_PACKAGES += \
-    PhhIms
+    PhhIms \
+    Iwlan
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/configs/permissions/privapp-permissions-phhims.xml:$(TARGET_COPY_OUT_SYSTEM)/etc/permissions/privapp-permissions-phhims.xml

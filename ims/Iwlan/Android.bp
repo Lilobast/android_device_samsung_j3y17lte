@@ -1,0 +1,38 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_app {
+    name: "Iwlan",
+    manifest: "AndroidManifest.xml",
+    srcs: [
+        "src/**/*.java",
+        "src/**/I*.aidl",
+    ],
+    resource_dirs: [
+        "res",
+    ],
+    static_libs: [
+        "android-support-annotations",
+    ],
+
+    libs: [
+        "android.net.ipsec.ike",
+    ],
+
+    required: ["privapp-permlist_com.google.android.iwlan.xml"],
+
+    owner: "google",
+    product_specific: true,
+    privileged: true,
+    certificate: "platform",
+    platform_apis: true,
+}
+
+prebuilt_etc {
+    name: "privapp-permlist_com.google.android.iwlan.xml",
+    sub_dir: "permissions",
+    src: "com.google.android.iwlan.xml",
+    filename_from_src: true,
+    product_specific: true,
+}

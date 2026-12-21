@@ -47,30 +47,20 @@ class PhhMmTelFeature(val slotId: Int) : PhhMmTelFeatureProtected(slotId) {
         Rlog.d(TAG, "$slotId createCallSession")
         return object: ImsCallSessionImplBase() {
             private val mCallId = randomBytes(12).toHex()
-            lateinit var mListener: ImsCallSessionListener
-            override fun getCallId(): String {
-                return mCallId
-            }
+            private var mListener: ImsCallSessionListener? = null
+            private var mState = State.IDLE
+
+            override fun getCallId(): String = mCallId
+            override fun getCallProfile(): ImsCallProfile = profile
+            override fun getLocalCallProfile(): ImsCallProfile = profile
+            override fun getRemoteCallProfile(): ImsCallProfile = profile
+            override fun getProperty(name: String): String = ""
+            override fun getState(): Int = mState
+            override fun isInCall(): Boolean = mState == State.ESTABLISHED
 
             override fun close() {
                 Rlog.d(TAG, "Closing call")
-            }
-
-            override fun accept(callType: Int, profile: ImsStreamMediaProfile) {
-                Rlog.d(TAG, "Accepting call with callType $callType profile $profile")
-            }
-
-            override fun isInCall(): Boolean {
-                return true
-            }
-
-            override fun start(callee: String, profile: ImsCallProfile) {
-                Rlog.d(TAG, "Starting call with $callee profile $profile")
-                sipHandler.call(callee)
-            }
-
-            override fun getState(): Int {
-                return State.ESTABLISHED
+                mState = State.INVALID
             }
 
             override fun setListener(listener: ImsCallSessionListener) {
@@ -78,13 +68,50 @@ class PhhMmTelFeature(val slotId: Int) : PhhMmTelFeatureProtected(slotId) {
                 mListener = listener
             }
 
+            override fun start(callee: String, profile: ImsCallProfile) {
+                Rlog.d(TAG, "Starting outgoing call")
+                mState = State.INITIATED
+                sipHandler.onOutgoingRinging = { earlyMedia: Boolean ->
+                    mState = State.NEGOTIATING
+                    // inactive audio = the phone plays the ringback tone itself
+                    mListener?.callSessionProgressing(ImsStreamMediaProfile(
+                        ImsStreamMediaProfile.AUDIO_QUALITY_AMR,
+                        if(earlyMedia) ImsStreamMediaProfile.DIRECTION_SEND_RECEIVE else ImsStreamMediaProfile.DIRECTION_INACTIVE,
+                        ImsStreamMediaProfile.VIDEO_QUALITY_NONE,
+                        ImsStreamMediaProfile.DIRECTION_INACTIVE,
+                        ImsStreamMediaProfile.RTT_MODE_DISABLED))
+                }
+                sipHandler.onOutgoingStarted = {
+                    mState = State.ESTABLISHED
+                    mListener?.callSessionInitiated(profile)
+                }
+                sipHandler.onOutgoingEnded = { reason: ImsReasonInfo ->
+                    val wasEstablished = mState == State.ESTABLISHED
+                    if(mState != State.TERMINATED && mState != State.INVALID) {
+                        mState = State.TERMINATED
+                        if(wasEstablished) mListener?.callSessionTerminated(reason)
+                        else mListener?.callSessionInitiatedFailed(reason)
+                    }
+                }
+                sipHandler.call(callee)
+            }
+
             override fun reject(reason: Int) {
-                Rlog.d(TAG, "Rejecting call with reason $reason")
+                terminate(reason)
             }
 
             override fun terminate(reason: Int) {
                 Rlog.d(TAG, "Terminating call with reason $reason")
-                mListener.callSessionTerminated(ImsReasonInfo(ImsReasonInfo.CODE_USER_TERMINATED, 0, "Kikoo"))
+                sipHandler.terminateCall()
+                if(mState != State.TERMINATED) {
+                    mState = State.TERMINATED
+                    mListener?.callSessionTerminated(ImsReasonInfo(ImsReasonInfo.CODE_USER_TERMINATED, 0, ""))
+                }
+            }
+
+            override fun sendDtmf(c: Char, result: Message?) {
+                Rlog.d(TAG, "DTMF is not supported yet")
+                result?.replyTo?.send(result)
             }
         }
     }
@@ -159,12 +186,13 @@ class PhhMmTelFeature(val slotId: Int) : PhhMmTelFeatureProtected(slotId) {
         // call onRegistering first then
         // register SIP here and call onRegistered after .. register.
         sipHandler = SipHandler(imsService)
-        sipHandler.imsFailureCallback = { imsService.getRegistration(slotId).onDeregistered(null) }
+        sipHandler.imsFailureCallback = { imsService.getRegistration(slotId).onDeregistered(ImsReasonInfo(ImsReasonInfo.CODE_REGISTRATION_ERROR, 0, "")) }
         sipHandler.imsReadyCallback = {
             // over the Iwlan app's ePDG tunnel (Wi-Fi calling) the IMS network is not the cellular one
             val tech = if (sipHandler.isOverIwlan()) REGISTRATION_TECH_IWLAN else REGISTRATION_TECH_LTE
             Rlog.d(TAG, "$slotId IMS registered over tech $tech")
             imsService.getRegistration(slotId).onRegistered(tech)
+            setCurrentTech(tech)
         }
         imsSms.sipHandler = sipHandler
         sipHandler.onSmsReceived = imsSms::onSmsReceived

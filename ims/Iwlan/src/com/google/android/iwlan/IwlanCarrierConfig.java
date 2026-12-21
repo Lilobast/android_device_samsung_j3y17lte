@@ -88,7 +88,7 @@ public final class IwlanCarrierConfig {
             b.putInt(KEY_IKE_LOCAL_ID_TYPE_INT, ID_TYPE_RFC822_ADDR);
             b.putInt(KEY_IKE_REMOTE_ID_TYPE_INT, ID_TYPE_FQDN);
             // SaProposal constants (android.net.ipsec.ike.SaProposal)
-            b.putIntArray(KEY_DIFFIE_HELLMAN_GROUPS_INT_ARRAY, new int[] {2, 14}); // 1024, 2048 MODP
+            b.putIntArray(KEY_DIFFIE_HELLMAN_GROUPS_INT_ARRAY, new int[] {14, 2}); // 2048, 1024 MODP
             b.putIntArray(KEY_SUPPORTED_IKE_SESSION_ENCRYPTION_ALGORITHMS_INT_ARRAY, new int[] {12}); // AES-CBC
             b.putIntArray(KEY_SUPPORTED_CHILD_SESSION_ENCRYPTION_ALGORITHMS_INT_ARRAY, new int[] {12}); // AES-CBC
             b.putIntArray(KEY_IKE_SESSION_AES_CBC_KEY_SIZE_INT_ARRAY, new int[] {256, 128});

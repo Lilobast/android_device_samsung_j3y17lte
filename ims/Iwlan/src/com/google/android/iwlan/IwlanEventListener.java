@@ -119,7 +119,7 @@ public class IwlanEventListener {
 
         @Override
         public void onChange(boolean selfChange, Uri uri) {
-            if (mCrossSimCallingUri.equals(uri)) {
+            if (uri.equals(mCrossSimCallingUri)) {
                 getCurrentUriSetting(uri);
             } else if (mWfcEnabledUri.equals(uri)) {
                 getCurrentUriSetting(uri);

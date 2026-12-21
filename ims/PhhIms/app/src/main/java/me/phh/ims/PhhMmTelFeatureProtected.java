@@ -15,7 +15,10 @@ import java.util.List;
 public class PhhMmTelFeatureProtected extends MmTelFeature {
 	private final static String TAG = "Phh MmTelFeatureProtected";
 	private int slotId;
+	// what the framework allows over LTE and over Wi-Fi (IWLAN); only the current one is reported
 	private int capabilities;
+	private int iwlanCapabilities;
+	private int currentTech = ImsRegistrationImplBase.REGISTRATION_TECH_LTE;
 	public PhhMmTelFeatureProtected(int slotId) {
 		this.slotId = slotId;
 		// Set what we want to support here.
@@ -25,9 +28,23 @@ public class PhhMmTelFeatureProtected extends MmTelFeature {
 		this.capabilities =
 			MmTelCapabilities.CAPABILITY_TYPE_VOICE |
 			MmTelCapabilities.CAPABILITY_TYPE_SMS;
+		this.iwlanCapabilities = this.capabilities;
 	}
 
-	public void changeEnabledCapabilities(CapabilityChangeRequest capabilityChangeRequest,
+	// Called once registered: report what is allowed over that technology
+	public synchronized void setCurrentTech(int tech) {
+		currentTech = tech;
+		reportCapabilities();
+	}
+
+	private void reportCapabilities() {
+		int current = currentTech == ImsRegistrationImplBase.REGISTRATION_TECH_IWLAN
+			? iwlanCapabilities : capabilities;
+		Rlog.d(TAG, "Final capabilities: " + current + " (tech " + currentTech + ")");
+		notifyCapabilitiesStatusChanged(new MmTelFeature.MmTelCapabilities(current));
+	}
+
+	public synchronized void changeEnabledCapabilities(CapabilityChangeRequest capabilityChangeRequest,
 			ImsFeature.CapabilityCallbackProxy capabilityCallbackProxy) {
 		Rlog.d(TAG, slotId + " changeEnabledCapabilities");
 
@@ -38,6 +55,8 @@ public class PhhMmTelFeatureProtected extends MmTelFeature {
 			Rlog.d(TAG, "Adding " + cap + " to " + pair.getRadioTech());
 			if(pair.getRadioTech() == ImsRegistrationImplBase.REGISTRATION_TECH_LTE) {
 				this.capabilities |= cap;
+			} else if(pair.getRadioTech() == ImsRegistrationImplBase.REGISTRATION_TECH_IWLAN) {
+				this.iwlanCapabilities |= cap;
 			}
 		});
 
@@ -48,12 +67,10 @@ public class PhhMmTelFeatureProtected extends MmTelFeature {
 			Rlog.d(TAG, "Removing " + cap + " to " + pair.getRadioTech());
 			if(pair.getRadioTech() == ImsRegistrationImplBase.REGISTRATION_TECH_LTE) {
 				this.capabilities &= ~cap;
+			} else if(pair.getRadioTech() == ImsRegistrationImplBase.REGISTRATION_TECH_IWLAN) {
+				this.iwlanCapabilities &= ~cap;
 			}
 		});
-		Rlog.d(TAG, "Final capabilities: " + this.capabilities);
-
-		MmTelFeature.MmTelCapabilities capabilities = new MmTelFeature.MmTelCapabilities();
-		capabilities.addCapabilities(this.capabilities);
-		notifyCapabilitiesStatusChanged(capabilities);
+		reportCapabilities();
 	}
 }

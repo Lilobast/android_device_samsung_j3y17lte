@@ -44,3 +44,5 @@ ro.vendor.camera.external.disable=true
 # VoLTE / Wi-Fi calling toggles are offered whatever the carrier config says (the user still has to turn them on)
 persist.dbg.volte_avail_ovr=1
 persist.dbg.wfc_avail_ovr=1
+# Wi-Fi calling runs on the AP (Iwlan app), although the stock RIL is only IRadio 1.2
+ro.telephony.iwlan_operation_mode=AP-assisted

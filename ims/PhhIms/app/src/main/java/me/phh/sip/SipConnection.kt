@@ -71,7 +71,7 @@ class SipConnectionTcp(
 
     override fun connect(_remotePort: Int) {
         remotePort = _remotePort
-        socket.connect(InetSocketAddress(remoteAddr, remotePort))
+        socket.connect(InetSocketAddress(remoteAddr, remotePort), 20_000)
         if (_localAddr == null) {
             // localAddr/Port only valid after connect if no explicit bind
             localAddr = socket.localAddress

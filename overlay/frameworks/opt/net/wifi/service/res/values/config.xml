@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The SCSC Wi-Fi driver/firmware (3.18) has no WPA3-SAE: with the framework's WPA2->WPA3 upgrade on, a
+         saved WPA2 network on a WPA2/WPA3 transition AP is switched to SAE only and wpa_supplicant fails with
+         "Failed to select authenticated key management type". Keep such networks on WPA2-PSK. -->
+    <bool name="config_wifiSaeUpgradeEnabled">false</bool>
+</resources>

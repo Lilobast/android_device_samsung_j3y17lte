@@ -20,7 +20,6 @@ fun sipAkaChallenge(tm: TelephonyManager, nonceB64: String): SipAkaResult {
     val challengeArray = challengeBytes.toByteArray()
 
     val challenge = Base64.encodeToString(challengeArray, Base64.NO_WRAP)
-    Rlog.d(TAG, "Challenge B64 is $challenge")
 
     val responseB64 =
         tm.getIccAuthentication(
@@ -51,7 +50,6 @@ fun sipAkaChallenge(tm: TelephonyManager, nonceB64: String): SipAkaResult {
     Rlog.d(TAG, "ikLen $ikLen")
     val ik = (0 until ikLen).map { responseStream.nextByte() }.toList()
 
-    Rlog.d(TAG, "Got res $res ck $ck ik $ik")
 
     return SipAkaResult(res = res.toByteArray(), ck = ck.toByteArray(), ik = ik.toByteArray())
 }
@@ -71,7 +69,6 @@ data class SipAkaDigestSess(
     var digest: String = ""
 
     init {
-        Rlog.d(TAG, "H1 = $H1, H2 = REGISTER:$uri = $H2")
         increment()
     }
 
@@ -79,7 +76,6 @@ data class SipAkaDigestSess(
         nonceCount = "%08d".format(nonceCount.toInt() + 1)
         cnonce = randomBytes(8).toHex() // 16 bytes on some traces
         digest = "$H1:$nonceB64:$nonceCount:$cnonce:auth:$H2".toMD5()
-        Rlog.d(TAG, "chall $H1:$nonceB64:$nonceCount:$cnonce:auth:$H2 $digest")
     }
 
     override fun toString(): String =
@@ -100,13 +96,11 @@ data class SipAkaDigest(
     var digest: String = ""
 
     init {
-        Rlog.d(TAG, "H1 = $H1, H2 = REGISTER:$uri = $H2")
         increment()
     }
 
     fun increment() {
         digest = "$H1:$nonceB64:$H2".toMD5()
-        Rlog.d(TAG, "chall $H1:$nonceB64:$H2 $digest")
     }
 
     override fun toString(): String =

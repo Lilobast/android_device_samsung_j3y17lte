@@ -30,6 +30,7 @@
 
 #define VOLUME_STEPS_DEFAULT  "5"
 #define VOLUME_STEPS_PROPERTY "ro.config.vc_call_vol_steps"
+#define SIM_COUNT_PROPERTY    "ro.vendor.multisim.simslotcount"
 
 /* Audio WB AMR callback */
 /*
@@ -101,6 +102,39 @@ static int ril_connect_if_required(struct ril_handle *ril)
     return 0;
 }
 
+/*
+ * Dual SIM phones run one RILD per SIM slot, and only the one that carries the
+ * call passes our audio settings on to its call. The HAL is not told which slot
+ * that is, so send every setting to both. Slot 2 is best effort: a problem there
+ * must not break calls on slot 1.
+ */
+static void *ril_second_client(struct ril_handle *ril)
+{
+    if (ril->client2 == NULL || !ril->connect_required) {
+        return NULL;
+    }
+
+    if (!isConnected_RILD(ril->client2) &&
+            Connect_RILD_Second(ril->client2) != RIL_CLIENT_ERR_SUCCESS) {
+        ALOGE("%s: Failed to connect to the RILD of slot 2: %s(%d)",
+              __func__, strerror(errno), errno);
+        return NULL;
+    }
+
+    return ril->client2;
+}
+
+#define RIL_SECOND(ril, fn, ...)                                        \
+    do {                                                                \
+        void *client2 = ril_second_client(ril);                         \
+        if (client2 != NULL) {                                          \
+            int rc2 = fn(client2, __VA_ARGS__);                         \
+            if (rc2 != 0) {                                             \
+                ALOGE("%s: " #fn "() failed on slot 2, rc=%d", __func__, rc2); \
+            }                                                           \
+        }                                                               \
+    } while (0)
+
 int ril_open(struct ril_handle *ril)
 {
     char property[PROPERTY_VALUE_MAX];
@@ -113,6 +147,14 @@ int ril_open(struct ril_handle *ril)
     if (ril->client == NULL) {
         ALOGE("OpenClient_RILD() failed");
         return -1;
+    }
+
+    ril->client2 = NULL;
+    if (property_get_int32(SIM_COUNT_PROPERTY, 1) > 1) {
+        ril->client2 = OpenClient_RILD();
+        if (ril->client2 == NULL) {
+            ALOGE("OpenClient_RILD() failed for slot 2");
+        }
     }
 
     /* The modem CP needs our call state: audio path, clock sync, mic setup
@@ -139,6 +181,12 @@ int ril_close(struct ril_handle *ril)
 
     if (ril == NULL || ril->client == NULL) {
         return -1;
+    }
+
+    if (ril->client2 != NULL) {
+        Disconnect_RILD(ril->client2);
+        CloseClient_RILD(ril->client2);
+        ril->client2 = NULL;
     }
 
     rc = Disconnect_RILD(ril->client);
@@ -185,6 +233,14 @@ int ril_set_wb_amr_callback(struct ril_handle *ril,
         return -1;
     }
 
+    if (ril->client2 != NULL &&
+            RegisterUnsolicitedHandler(ril->client2,
+                                       RIL_UNSOL_SNDMGR_WB_AMR_REPORT,
+                                       (RilOnUnsolicited)ril_internal_wb_amr_callback)
+                != RIL_CLIENT_ERR_SUCCESS) {
+        ALOGE("%s: Failed to register WB_AMR callback for slot 2", __func__);
+    }
+
     return 0;
 }
 
@@ -207,6 +263,8 @@ int ril_set_call_volume(struct ril_handle *ril,
         ALOGE("%s: SetCallVolume() failed, rc=%d", __func__, rc);
     }
 
+    RIL_SECOND(ril, SetCallVolume, sound_type, (int)(volume * ril->volume_steps_max));
+
     return rc;
 }
 
@@ -224,6 +282,8 @@ int ril_set_call_audio_path(struct ril_handle *ril, enum _AudioPath path)
     if (rc != 0) {
         ALOGE("%s: SetCallAudioPath() failed, rc=%d", __func__, rc);
     }
+
+    RIL_SECOND(ril, SetCallAudioPath, path);
 
     return rc;
 }
@@ -244,6 +304,8 @@ int ril_set_call_clock_sync(struct ril_handle *ril,
         ALOGE("%s: SetCallClockSync() failed, rc=%d", __func__, rc);
     }
 
+    RIL_SECOND(ril, SetCallClockSync, condition);
+
     return rc;
 }
 
@@ -261,6 +323,8 @@ int ril_set_mute(struct ril_handle *ril, enum _MuteCondition condition)
     if (rc != 0) {
         ALOGE("%s: SetMute() failed, rc=%d", __func__, rc);
     }
+
+    RIL_SECOND(ril, SetMute, condition);
 
     return rc;
 }
@@ -281,6 +345,8 @@ int ril_set_two_mic_control(struct ril_handle *ril,
     if (rc != 0) {
         ALOGE("%s: SetTwoMicControl() failed, rc=%d", __func__, rc);
     }
+
+    RIL_SECOND(ril, SetTwoMicControl, device, report);
 
     return rc;
 }

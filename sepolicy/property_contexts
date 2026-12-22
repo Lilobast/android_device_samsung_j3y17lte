@@ -1,2 +1,3 @@
 vendor.wlan.driver.version      u:object_r:vendor_wifi_version_prop:s0 exact string
 vendor.wlan.firmware.version    u:object_r:vendor_wifi_version_prop:s0 exact string
+vendor.j3.simcount              u:object_r:vendor_j3_simcount_prop:s0 exact int

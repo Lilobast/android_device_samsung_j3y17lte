@@ -128,10 +128,6 @@ BOARD_PROVIDES_RILD := true
 BOARD_PROVIDES_LIBRIL := true
 ENABLE_VENDOR_RIL_SERVICE := true
 
-# Charger
-BOARD_CHARGER_ENABLE_SUSPEND := true
-BOARD_CHARGING_MODE_BOOTING_LPM := /sys/class/power_supply/battery/batt_lp_charging
-
 # Shims for stock vendor blobs (see shims/)
 TARGET_LD_SHIM_LIBS += \
     /vendor/bin/hw/gpsd|libshim_gps.so \

@@ -39,7 +39,7 @@ ro.hdcp2.rx=tz
 # Camera: the external (USB) camera provider probes V4L2 nodes and panics this kernel
 ro.vendor.camera.external.disable=true
 
-# SIM slots: set per variant by init/init_j3y17lte.cpp (ro.multisim.simslotcount)
+# SIM slots (ro.multisim.simslotcount): set at boot, see "on fs" in init.samsungexynos7570.rc
 
 # VoLTE / Wi-Fi calling toggles are offered whatever the carrier config says (the user still has to turn them on)
 persist.dbg.volte_avail_ovr=1

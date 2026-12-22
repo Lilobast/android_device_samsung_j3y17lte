@@ -32,7 +32,8 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/rootdir/etc/init.samsungexynos7570.rc:root/init.samsungexynos7570.rc \
     $(LOCAL_PATH)/rootdir/etc/init.samsungexynos7570.usb.rc:root/init.samsungexynos7570.usb.rc \
     $(LOCAL_PATH)/rootdir/etc/init.baseband.rc:root/init.baseband.rc \
-    $(LOCAL_PATH)/rootdir/etc/ueventd.samsungexynos7570.rc:root/ueventd.samsungexynos7570.rc
+    $(LOCAL_PATH)/rootdir/etc/ueventd.samsungexynos7570.rc:root/ueventd.samsungexynos7570.rc \
+    $(LOCAL_PATH)/rootdir/bin/j3-simcount.sh:$(TARGET_COPY_OUT_VENDOR)/bin/j3-simcount.sh
 
 # Stock system-side init scripts for RIL/GPS (moved to vendor)
 PRODUCT_COPY_FILES += \

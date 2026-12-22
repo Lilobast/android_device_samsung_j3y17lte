@@ -428,6 +428,13 @@ on fs
     setprop ro.crypto.fuse_sdcard true
     chown radio system /efs
 
+    # Number of SIM slots: what the modem reported (/efs/factory.prop), else the usual number for the
+    # model (ro.vendor.j3.simcount, init/init_j3y17lte.cpp). ro.* can be set once: the first one wins.
+    exec_start j3_simcount
+    setprop ro.multisim.simslotcount ${vendor.j3.simcount}
+    setprop ro.multisim.simslotcount ${ro.vendor.j3.simcount}
+    setprop ro.vendor.multisim.simslotcount ${ro.multisim.simslotcount}
+
 # Permissions for ION
     chmod 0660 /sys/class/ion_cma/ion_video_ext/isolated
     chown system system /sys/class/ion_cma/ion_video_ext/isolated
@@ -545,10 +552,27 @@ service charger /system/bin/charger
     critical
     seclabel u:r:charger:s0
 
-on charger
-    # stock LPM also mounted EFS (battery calibration data)
-    wait /dev/block/platform/13540000.dwmmc0/by-name/EFS
-    mount ext4 /dev/block/platform/13540000.dwmmc0/by-name/EFS /efs nosuid nodev noatime noauto_da_alloc,discard,journal_async_commit
+# (nothing here mounts EFS: only Samsung's lpm used it, and the charger reboots without unmounting)
+
+service j3_simcount /vendor/bin/j3-simcount.sh
+    user radio
+    group radio
+    disabled
+    oneshot
+
+# These must be done before the radio services start (class main)
+on post-fs && property:ro.multisim.simslotcount=1
+    write /sys/module/modem_ctrl_ss310ap/parameters/ds_detect 1
+    stop ril-daemon1
+
+on post-fs && property:ro.multisim.simslotcount=2
+    write /sys/module/modem_ctrl_ss310ap/parameters/ds_detect 2
+
+on load_persist_props_action && property:ro.multisim.simslotcount=1
+    setprop persist.radio.multisim.config ss
+
+on load_persist_props_action && property:ro.multisim.simslotcount=2
+    setprop persist.radio.multisim.config dsds
 
 on property:ro.multisim.simslotcount=1
     setprop persist.radio.multisim.config ss

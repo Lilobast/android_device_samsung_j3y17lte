@@ -33,6 +33,7 @@ typedef void (*ril_wb_amr_callback)(void *data, int wb_amr_type);
 struct ril_handle
 {
     void *client;
+    void *client2;  /* RILD of SIM slot 2, NULL on single SIM phones */
     int volume_steps_max;
     bool connect_required;
 };

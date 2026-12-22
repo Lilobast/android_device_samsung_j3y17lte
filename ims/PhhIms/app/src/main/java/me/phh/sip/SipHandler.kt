@@ -1434,9 +1434,16 @@ a=sendrecv
                     Rlog.d(TAG, "Invite got SUCCESS")
                 } else {
                     Rlog.d(TAG, "Invite got status ${resp.statusCode} = ${resp.statusString}")
-                    val earlyMedia = resp.headers["p-early-media"]?.isNotEmpty() == true
+                    // "supported" only says the other side knows the header
+                    val earlyMedia = resp.headers["p-early-media"]
+                        ?.any { it.contains("sendrecv") || it.contains("sendonly") } == true
                     if (cseq.contains("INVITE") && (resp.statusCode == 180 || (resp.statusCode == 183 && earlyMedia)))
                         onOutgoingRinging?.invoke(earlyMedia)
+                    if (resp.statusCode >= 300 && !cseq.contains("INVITE")) {
+                        // the answer to the INVITE decides about the call
+                        Rlog.w(TAG, "$cseq failed")
+                        return@setResponseCallback false
+                    }
                     if(resp.statusCode >= 300) {
                         if (cseq.contains("INVITE")) {
                             // failures are acknowledged inside the INVITE transaction (same Via)
@@ -1514,21 +1521,20 @@ a=sendrecv
                         // "Allocating our local resource" and update the call
                         startMedia()
 
-                        val newSdp = respSdp.map { line ->
-                            if (line.startsWith("a=curr:qos local")) {
-                                "a=curr:qos local sendrecv"
-                            } else if (line.startsWith("a=des:qos mandatory local")) {
-                                "a=des:qos mandatory local sendrecv"
-                            } else {
-                                line
-                            }
-                        }.joinToString("\r\n").toByteArray()
+                        // our own SDP again, now with our side ready
+                        val newSdp = sdp.toString(Charsets.UTF_8)
+                            .replace("o=- 1 2 ", "o=- 1 3 ")
+                            .replace("a=curr:qos local none", "a=curr:qos local sendrecv")
+                            .toByteArray()
 
+                        // inside the dialog: to the peer's Contact, through the recorded route
                         val msg2 =
                             SipRequest(
                                 SipMethod.UPDATE,
-                                to,
-                                currentCall!!.callHeaders + ("content-type" to listOf("application/sdp")),
+                                remoteTarget ?: to,
+                                currentCall!!.callHeaders +
+                                    mapOf("content-type" to listOf("application/sdp"), "require" to listOf("sec-agree")) +
+                                    (dialogRoute?.let { mapOf("route" to it) } ?: emptyMap()),
                                 newSdp
                             )
                         Rlog.d(TAG, "Sending $msg2")
@@ -1618,30 +1624,24 @@ a=sendrecv
 
                 // Check RTP payload type
                 val pt = dgramBuf[1].toUByte().toInt() and 0x7f
-                Rlog.d(TAG, "Received RTP data is length ${dgram.length} pt is $pt")
+                if (pt != currentCall!!.amrTrack) continue
 
-                val ft = (dgramBuf[13].toUByte().toUInt() shr 7) or ((dgramBuf[12].toUByte().toUInt() and (7).toUInt()) shl 1)
-                Rlog.d(TAG, "Received RTP data (expecting AMR) ft is $ft")
+                val ft = (((dgramBuf[12].toInt() and 7) shl 1) or ((dgramBuf[13].toInt() and 0x80) shr 7))
 
-                if(ft.toInt() != 7) continue
+                // speech bits for AMR 4.75 to 12.2 kbps, then comfort noise; 15 is "no data"
+                val bits = intArrayOf(95, 103, 118, 134, 148, 159, 204, 244, 39).getOrNull(ft) ?: continue
+                val bytes = (bits + 7) / 8
+                // 12 bytes of RTP header, then 10 bits of AMR header (CMR, F, FT, Q)
+                if (dgram.length < 12 + (10 + bits + 7) / 8) continue
 
-                // RTP header 12 byte
-                // AMR in RTP header 10 bits
-                // Packet size 32, FT=7
                 val baOs = ByteArrayOutputStream()
-
-                baOs.write( ft.toInt() shl 3)
-
-                var m = 0
-                // Warning: we should take good care counting the **bits** of the packet based on FT
-                for(i in 13 until dgram.length ) {
+                baOs.write((ft shl 3) or 4)
+                for(i in 13 until 13 + bytes) {
                     // Take 6 bits left, 2 bits right
-                    val left = (dgramBuf[i].toUByte().toUInt().toInt() and 0x3f)  shl 2
-                    val right = (dgramBuf[i + 1 ].toUByte().toUInt().toInt() shr 6) and 0x3
-                    m++
+                    val left = (dgramBuf[i].toInt() and 0x3f) shl 2
+                    val right = (dgramBuf[i + 1].toInt() shr 6) and 0x3
                     baOs.write(left or right)
                 }
-                //Rlog.d(TAG, "Received RTP data of length ${dgram.length} $m")
 
                 val inBufIndex = decoder.dequeueInputBuffer(-1)
                 //Rlog.d(TAG, "Got decoding input buffer $inBufIndex")

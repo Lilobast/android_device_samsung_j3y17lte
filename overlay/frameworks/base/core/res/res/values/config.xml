@@ -45,6 +45,8 @@
     <bool name="config_device_volte_available">true</bool>
 
     <!-- VoWiFi through the Iwlan app (the carrier config and the Wi-Fi calling setting decide per SIM) -->
+    <!-- PhhIms carries the call audio on the AP; in-call mode would open the modem voice path -->
+    <bool name="config_use_voip_mode_for_ims">true</bool>
     <bool name="config_device_wfc_ims_available">true</bool>
     <string name="config_wlan_data_service_package" translatable="false">com.google.android.iwlan</string>
     <string name="config_wlan_data_service_class" translatable="false">com.google.android.iwlan.IwlanDataService</string>

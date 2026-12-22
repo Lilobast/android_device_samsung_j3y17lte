@@ -14,6 +14,7 @@ import android.telephony.ims.feature.MmTelFeature
 import android.telephony.ims.feature.RcsFeature
 import android.telephony.ims.stub.ImsConfigImplBase
 import android.telephony.ims.stub.ImsRegistrationImplBase
+import java.util.concurrent.ConcurrentHashMap
 
 class PhhImsService : ImsService() {
     companion object {
@@ -24,27 +25,21 @@ class PhhImsService : ImsService() {
     override fun onCreate() {
         Rlog.d(TAG, "onCreate")
     }
-    // XXX one per slot id...
-    var mmTelFeature: PhhMmTelFeature? = null
+    // one of each per SIM slot
+    private val mmTelFeatures = ConcurrentHashMap<Int, PhhMmTelFeature>()
     override fun createMmTelFeature(slotId: Int): MmTelFeature {
-        Rlog.d(TAG, "createMmTelFeature")
-        var feature = mmTelFeature
-        if (feature == null) {
-            feature = PhhMmTelFeature(slotId)
-            mmTelFeature = feature
-        }
-        return feature
+        Rlog.d(TAG, "createMmTelFeature $slotId")
+        return mmTelFeatures.getOrPut(slotId) { PhhMmTelFeature(slotId) }
     }
     override fun createRcsFeature(slotId: Int): RcsFeature? {
         Rlog.d(TAG, "createRcsFeature")
         return null
     }
 
-    val config = PhhImsConfig()
-
+    private val configs = ConcurrentHashMap<Int, PhhImsConfig>()
     override fun getConfig(slotId: Int): ImsConfigImplBase {
-        Rlog.d(TAG, "getConfig")
-        return config
+        Rlog.d(TAG, "getConfig $slotId")
+        return configs.getOrPut(slotId) { PhhImsConfig() }
     }
 
     class LocalBinder : Binder() {
@@ -54,11 +49,10 @@ class PhhImsService : ImsService() {
         }
     }
 
-    // XXX cache one per slot id
-    val imsRegistration = ImsRegistrationImplBase()
+    private val registrations = ConcurrentHashMap<Int, ImsRegistrationImplBase>()
     override fun getRegistration(slotId: Int): ImsRegistrationImplBase {
         Rlog.d(TAG, "getRegistration $slotId")
-        return imsRegistration
+        return registrations.getOrPut(slotId) { ImsRegistrationImplBase() }
     }
 
     override fun onDestroy() {

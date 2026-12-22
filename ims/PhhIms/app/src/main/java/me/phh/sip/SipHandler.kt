@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import android.telephony.AccessNetworkConstants
 import android.telephony.CellInfoGsm
 import android.telephony.CellInfoLte
@@ -32,7 +33,11 @@ import java.io.*
 import java.net.*
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -44,7 +49,7 @@ private data class smsHeaders(
     val ref: Byte
 )
 
-class SipHandler(val ctxt: Context) {
+class SipHandler(val ctxt: Context, val slotId: Int = 0) {
     companion object {
         private const val TAG = "PHH SipHandler"
     }
@@ -53,20 +58,19 @@ class SipHandler(val ctxt: Context) {
     val myExecutor = Executor { p0 -> myHandler.post(p0) }
 
     private val subscriptionManager: SubscriptionManager
-    private val telephonyManager: TelephonyManager
     private val connectivityManager: ConnectivityManager
     private val ipSecManager: IpSecManager
     init {
         subscriptionManager = ctxt.getSystemService(SubscriptionManager::class.java)
-        telephonyManager = ctxt.getSystemService(TelephonyManager::class.java)
         connectivityManager = ctxt.getSystemService(ConnectivityManager::class.java)
         ipSecManager = ctxt.getSystemService(IpSecManager::class.java)
     }
 
     @SuppressLint("MissingPermission")
-    private val activeSubscription = subscriptionManager.activeSubscriptionInfoList[0]
-    private val imei = telephonyManager.getDeviceId(activeSubscription.simSlotIndex)
+    private val activeSubscription = subscriptionManager.getActiveSubscriptionInfoForSimSlotIndex(slotId)
     private val subId = activeSubscription.subscriptionId
+    private val telephonyManager = ctxt.getSystemService(TelephonyManager::class.java).createForSubscriptionId(subId)
+    private val imei = telephonyManager.getDeviceId(activeSubscription.simSlotIndex)
     private val mcc = telephonyManager.simOperator.substring(0 until 3)
     private var mnc =
         telephonyManager.simOperator.substring(3).let { if (it.length == 2) "0$it" else it }
@@ -140,10 +144,7 @@ class SipHandler(val ctxt: Context) {
     var imsFailureCallback: (() -> Unit)? = null
     var onSmsReceived: ((Int, String, ByteArray) -> Unit)? = null
     var onSmsStatusReportReceived: ((Int, String, ByteArray) -> Unit)? = null
-    var onIncomingCall: ((handle: Object, from: String, extras: Map<String, String>) -> Unit)? =
-        null
-    var onCancelledCall: ((handle: Object, from: String, extras: Map<String, String>) -> Unit)? =
-        null
+    var onIncomingCall: ((call: CallSession, from: String) -> Unit)? = null
     private val smsLock = ReentrantLock()
     private var smsToken = 0
     private val smsHeadersMap = ConcurrentHashMap<Int, smsHeaders>()
@@ -224,10 +225,8 @@ class SipHandler(val ctxt: Context) {
     private val requestWakeLock = ctxt.getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PhhIms:request").apply { setReferenceCounted(false) }
     private val requestWriter = ThreadLocal<OutputStream?>()
-    // connection of the incoming INVITE: its later answers go there too (RFC 3261 18.2.2)
-    @Volatile private var inviteWriter: OutputStream? = null
 
-    private fun respond(msg: SipResponse, writer: OutputStream? = inviteWriter) {
+    private fun respond(msg: SipResponse, writer: OutputStream?) {
         if (writer != null) {
             try {
                 Rlog.d(TAG, "Answering $msg")
@@ -356,16 +355,6 @@ class SipHandler(val ctxt: Context) {
         retryDelay = minOf(retryDelay * 2, 1800L)
     }
 
-    private fun callActive() = (outgoingActive || currentCall != null) && !callStopped.get()
-
-    /** The network the call runs over is gone, and the call with it. */
-    private fun dropCall() {
-        if (!callActive()) return
-        Rlog.w(TAG, "The network of the call is gone")
-        callStopped.set(true)
-        notifyCallEnded(ImsReasonInfo(ImsReasonInfo.CODE_NETWORK_DETACH, 0, ""))
-    }
-
     /* The network drops the registration when it expires (2 hours at Free). Renew it in time with a
      * new session: the same +sip.instance replaces the old binding. Uses a wakeup alarm, as threads
      * do not run while the phone sleeps. */
@@ -375,7 +364,7 @@ class SipHandler(val ctxt: Context) {
     init {
         ctxt.registerReceiver(object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (renewSession != sessionId) return
+                if (intent.getIntExtra("slot", 0) != slotId || renewSession != sessionId) return
                 if (imsReady && callActive()) {
                     Rlog.d(TAG, "In a call, renewing the registration later")
                     scheduleRenewal(60)
@@ -385,12 +374,32 @@ class SipHandler(val ctxt: Context) {
                 startSession(0)
             }
         }, IntentFilter(renewAction), "android.permission.MODIFY_PHONE_STATE", myHandler)
+        // the system waits for this before it turns the network off
+        ctxt.registerReceiver(object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = signOff()
+        }, IntentFilter(Intent.ACTION_SHUTDOWN), null, myHandler)
+    }
+
+    /* Power off: without this, the network goes on ringing a phone that is gone until the
+     * registration expires. */
+    private val signedOff = CountDownLatch(1)
+    @Volatile private var signingOff = false
+    private fun signOff() {
+        if (!imsReady || signingOff) return
+        signingOff = true
+        Rlog.d(TAG, "Power off, ending the registration")
+        try {
+            register(expires = 0)
+            if (!signedOff.await(2, TimeUnit.SECONDS)) Rlog.w(TAG, "No answer to the sign-off")
+        } catch (t: Throwable) {
+            Rlog.w(TAG, "Could not end the registration", t)
+        }
     }
 
     private fun scheduleRenewal(seconds: Long) {
         renewSession = sessionId
-        val intent = PendingIntent.getBroadcast(ctxt, 0,
-            Intent(renewAction).setPackage(ctxt.packageName),
+        val intent = PendingIntent.getBroadcast(ctxt, slotId,
+            Intent(renewAction).setPackage(ctxt.packageName).putExtra("slot", slotId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         alarmManager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
             SystemClock.elapsedRealtime() + seconds * 1000, intent)
@@ -405,7 +414,7 @@ class SipHandler(val ctxt: Context) {
             ?: 3600L
 
     private fun onSessionBroken(id: Int) {
-        if (id != sessionId) return
+        if (id != sessionId || signingOff) return
         Rlog.w(TAG, "SIP connection lost, registering again")
         imsFailureCallback?.invoke()
         closeSession()
@@ -734,13 +743,12 @@ class SipHandler(val ctxt: Context) {
     fun getVolteNetwork() {
         // LTE or the Wi-Fi calling tunnel: telephony picks the transport
         Rlog.d(TAG, "Requesting IMS network")
-        connectivityManager.requestNetwork(NetworkRequest.Builder()
-            //.addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
-            //.addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-            //.setNetworkSpecifier(subId.toString())
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_IMS)
-            //.addCapability(NetworkCapabilities.NET_CAPABILITY_MMTEL)
-            .build(),
+        val request = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_IMS)
+        // with two SIM slots, the one of this SIM. The Wi-Fi calling network counts as cellular too.
+        if (telephonyManager.phoneCount > 1)
+            request.addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+                .setNetworkSpecifier(TelephonyNetworkSpecifier.Builder().setSubscriptionId(subId).build())
+        connectivityManager.requestNetwork(request.build(),
             object : ConnectivityManager.NetworkCallback() {
                 override fun onUnavailable() {
                     Rlog.d(TAG, "IMS network unavailable")
@@ -749,7 +757,7 @@ class SipHandler(val ctxt: Context) {
                 override fun onLost(network: Network) {
                     Rlog.d(TAG, "IMS network lost")
                     if (this@SipHandler::network.isInitialized && network == this@SipHandler.network) {
-                        dropCall()
+                        dropCalls()
                         closeSession()
                         imsFailureCallback?.invoke()
                     }
@@ -783,7 +791,7 @@ class SipHandler(val ctxt: Context) {
                         startSession(0)
                     } else if (previous != null && previous != linkProperties.interfaceName) {
                         Rlog.d(TAG, "IMS network moved from $previous to ${linkProperties.interfaceName}")
-                        dropCall()
+                        dropCalls()
                         retryDelay = 10
                         pcscfAttempt = 0
                         startSession(1000)
@@ -827,7 +835,7 @@ class SipHandler(val ctxt: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun register(_writer: OutputStream? = null) {
+    fun register(_writer: OutputStream? = null, expires: Int = 600000) {
         val tm = ctxt.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
         // periodic re-register before the IMS network ever came up
         if (_writer == null && !this::socket.isInitialized) return
@@ -879,9 +887,9 @@ class SipHandler(val ctxt: Context) {
                 //"sip:lte-lguplus.co.kr",
                 registerHeaders +
                     """
-                    Expires: 600000
+                    Expires: $expires
                     Cseq: $registerCounter REGISTER
-                    Contact: $contact
+                    Contact: ${contact.replace(";expires=600000;", ";expires=$expires;")}
                     Supported: path, gruu, sec-agree
                     Allow: INVITE, ACK, CANCEL, BYE, UPDATE, REFER, NOTIFY, MESSAGE, PRACK, OPTIONS
                     Authorization: $akaDigest
@@ -896,6 +904,11 @@ class SipHandler(val ctxt: Context) {
     }
 
     fun registerCallback(response: SipResponse): Boolean {
+        if (signingOff) {
+            Rlog.d(TAG, "Sign-off answered with ${response.statusCode}")
+            signedOff.countDown()
+            return false
+        }
         // once we get there all register must be successful
         // on failure just abort thread, ims will restart
         require(response.statusCode == 200)
@@ -982,66 +995,11 @@ class SipHandler(val ctxt: Context) {
         return true
     }
 
-    fun waitPrack(v: Int) {
-        synchronized(prAckWaitLock) {
-            // no answer for 32 s: the caller is gone (RFC 3262)
-            var tries = 32
-            while (prAckWait.contains(v) && !callStopped.get() && tries-- > 0) {
-                prAckWaitLock.wait(1000)
-            }
-            prAckWait.remove(v)
-        }
-    }
-
-    fun handlePrack(request: SipRequest): Int {
-        Rlog.d(TAG, "Received PRACK for ${request.headers["rack"]!![0]}")
-        synchronized(prAckWaitLock) {
-            val id = request.headers["rack"]!![0].split(" ")[0].toInt()
-            prAckWait.remove(id)
-            prAckWaitLock.notifyAll()
-        }
-        return 200
-    }
-
-    /** Our side of the session, for every answer after the first one. */
-    private fun localSdp(call: Call, qos: List<String> = emptyList(), direction: String = "sendrecv"): ByteArray {
-        val ip = call.rtpSocket.localAddress.let { if (it.isAnyLocalAddress) socket.gLocalAddr() else it }
-        val ipType = if (ip is Inet6Address) "IP6" else "IP4"
-        val tracks = listOf(call.amrTrack, call.dtmfTrack).filter { it >= 0 }.sorted()
-        val lines = mutableListOf(
-            "v=0",
-            "o=- 1 ${call.sdpVersion} IN $ipType ${ip.hostAddress}",
-            "s=phh voice call",
-            "c=IN $ipType ${ip.hostAddress}",
-            "t=0 0",
-            "m=audio ${call.rtpSocket.localPort} RTP/AVP ${tracks.joinToString(" ")}",
-            "b=AS:38",
-            "b=RS:0",
-            "b=RR:0",
-            "a=rtpmap:${call.amrTrack} AMR/8000/1",
-            "a=${call.amrTrackDesc}")
-        if (call.dtmfTrack >= 0) {
-            lines += "a=rtpmap:${call.dtmfTrack} telephone-event/8000"
-            lines += "a=${call.dtmfTrackDesc}"
-        }
-        lines += "a=ptime:20"
-        lines += "a=maxptime:240"
-        lines += qos
-        lines += "a=$direction"
-        return (lines.joinToString("\r\n") + "\r\n").toByteArray()
-    }
-
     private fun sdpLines(body: ByteArray) =
         body.toString(Charsets.UTF_8).split("[\r\n]+".toRegex()).filter { it.isNotEmpty() }
 
-    /** The other side holds the call with sendonly or inactive: the answer has to mirror that (RFC 3264). */
-    private fun answerDirection(offer: List<String>): String =
-        when (offer.lastOrNull { it in listOf("a=sendrecv", "a=sendonly", "a=recvonly", "a=inactive") }) {
-            "a=sendonly" -> "recvonly"
-            "a=recvonly" -> "sendonly"
-            "a=inactive" -> "inactive"
-            else -> "sendrecv"
-        }
+    private fun isSdp(msg: SipMessage) =
+        msg.headers["content-type"]?.getOrNull(0)?.startsWith("application/sdp") == true
 
     /** Preconditions as we answer them: we have nothing to reserve, so our side is always ready. */
     private fun qosAnswer(offer: List<String>): List<String> {
@@ -1063,110 +1021,6 @@ class SipHandler(val ctxt: Context) {
         return """<sip:$myTel@$address:${serverSocket.localPort};transport=$transport>;+sip.instance="$sipInstance";+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel";+g.3gpp.smsip;audio"""
     }
 
-    private fun isSdp(msg: SipMessage) =
-        msg.headers["content-type"]?.getOrNull(0)?.startsWith("application/sdp") == true
-
-    /** UPDATE or repeated INVITE inside our call: new media address, or only a sign of life. */
-    private fun answerInDialog(request: SipRequest): Int {
-        var call = currentCall ?: return 481
-        if (callStopped.get() || call.callHeaders["call-id"]?.get(0) != request.headers["call-id"]?.get(0)) return 481
-
-        val offer = if (isSdp(request)) sdpLines(request.body) else emptyList()
-        if (offer.isNotEmpty()) {
-            val address = offer.firstOrNull { it.startsWith("c=") }?.split(" ")?.getOrNull(2)
-            val port = offer.firstOrNull { it.startsWith("m=audio") }?.split(" ")?.getOrNull(1)?.toIntOrNull()
-            call = call.copy(
-                // 0.0.0.0 is the old way to hold a call
-                rtpRemoteAddr = address?.let { InetAddress.getByName(it) }?.takeIf { !it.isAnyLocalAddress }
-                    ?: call.rtpRemoteAddr,
-                rtpRemotePort = port?.takeIf { it > 0 } ?: call.rtpRemotePort,
-                sdpVersion = call.sdpVersion + 1)
-            currentCall = call
-        }
-        val qos = qosAnswer(offer)
-        val withSdp = offer.isNotEmpty() || request.method == SipMethod.INVITE
-
-        // call timer: the side that refreshes now goes on doing so
-        val expires = request.headers["session-expires"]
-        val require = listOfNotNull(
-            if (qos.isNotEmpty()) "precondition" else null,
-            if (expires != null) "timer" else null)
-        respond(SipResponse(
-            statusCode = 200,
-            statusString = "OK",
-            headersParam =
-                request.headers.filter { (k, _) -> k in listOf("cseq", "via", "from", "to", "call-id", "record-route") } +
-                    mapOf("contact" to listOf(callContact()), "supported" to listOf("100rel", "replaces", "timer")) +
-                    (if (withSdp) mapOf("content-type" to listOf("application/sdp")) else emptyMap()) +
-                    (if (expires != null) mapOf("session-expires" to expires) else emptyMap()) +
-                    (if (require.isNotEmpty()) mapOf("require" to listOf(require.joinToString(", "))) else emptyMap()),
-            body = if (withSdp) localSdp(call, qos, answerDirection(offer)) else ByteArray(0)
-        ), requestWriter.get())
-
-        // the caller has its side ready now
-        if (!call.outgoing && qos.none { it == "a=curr:qos remote none" }) sendRinging(call)
-        return 0
-    }
-
-    fun handleUpdate(request: SipRequest): Int = answerInDialog(request)
-
-    private val ringingSent = AtomicBoolean(false)
-    private fun sendRinging(call: Call) {
-        if (callStarted.get() || callStopped.get() || !ringingSent.compareAndSet(false, true)) return
-        val reliable = if (call.ringReliably)
-            mapOf("require" to listOf("100rel"), "rseq" to listOf("${reliableSequenceCounter++}")) else emptyMap()
-        respond(SipResponse(
-            statusCode = 180,
-            statusString = "Ringing",
-            headersParam = call.callHeaders + reliable))
-    }
-
-    /* Outgoing call state, reported to the call session */
-    var onOutgoingRinging: ((earlyMedia: Boolean) -> Unit)? = null
-    var onOutgoingStarted: (() -> Unit)? = null
-    var onOutgoingEnded: ((ImsReasonInfo) -> Unit)? = null
-    @Volatile private var outgoingActive = false
-    @Volatile private var outgoingInvite: SipRequest? = null
-    // where in-dialog requests (ACK, BYE) go: the peer's Contact and the recorded route
-    @Volatile private var remoteTarget: String? = null
-    @Volatile private var dialogRoute: List<String>? = null
-    private val mediaStarted = AtomicBoolean(false)
-
-    private fun startMedia() {
-        if (!mediaStarted.compareAndSet(false, true)) return
-        callDecodeThread()
-        callEncodeThread()
-    }
-
-    @Volatile private var callSerial = 0
-    private fun callOver(serial: Int) = serial != callSerial || callStopped.get()
-    @Volatile private var lastRtpSocket: DatagramSocket? = null
-
-    private fun resetCall(outgoing: Boolean) {
-        callSerial++
-        lastRtpSocket?.close()
-        callStopped.set(false)
-        callStarted.set(false)
-        mediaStarted.set(false)
-        ringingSent.set(false)
-        tones.clear()
-        inviteWriter = null
-        outgoingActive = outgoing
-        outgoingInvite = null
-        remoteTarget = null
-        dialogRoute = null
-        currentCall = null
-    }
-
-    private fun notifyCallEnded(reason: ImsReasonInfo, extras: Map<String, String> = emptyMap()) {
-        if (outgoingActive) {
-            outgoingActive = false
-            onOutgoingEnded?.invoke(reason)
-        } else {
-            onCancelledCall?.invoke(Object(), "", extras)
-        }
-    }
-
     private fun recordedRoute(headers: SipHeadersMap): List<String>? =
         headers["record-route"]
             ?.flatMap { Regex("(<[^>]*>|[^,<]+)+").findAll(it).map { m -> m.value.trim() }.toList() }
@@ -1182,30 +1036,64 @@ class SipHandler(val ctxt: Context) {
         synchronized(socket.gWriter()) { socket.gWriter().write(msg.toByteArray()) }
     }
 
-    fun handleCancel(request: SipRequest): Int {
-        val call = currentCall
-        val callId = request.headers["call-id"]?.get(0)
-        if (call == null || call.callHeaders["call-id"]?.get(0) != callId) return 481
-        val answered = callStarted.get()
-        if (callStopped.getAndSet(true)) return 200
-        Rlog.d(TAG, "Cancelled call $callId")
+    fun extractDestinationFromContact(contact: String): String {
+        val r = Regex(".*<(sip:[^>]*)>.*")
+        return r.find(contact)!!.groups[1]!!.value
+    }
 
-        if (request.method == SipMethod.CANCEL && !call.outgoing && !answered) {
-            safeThread {
-                respond(SipResponse(
-                    statusCode = 487,
-                    statusString = "Request Terminated",
-                    headersParam = call.callHeaders - "contact"))
-            }
+    private fun hasOption(request: SipRequest, header: String, option: String) =
+        request.headers[header]?.any { it.split(",").any { o -> o.trim() == option } } == true
+
+    /** Our own cellular network can take the call when Wi-Fi calling can not. */
+    private fun cellularInService(): Boolean = try {
+        telephonyManager.serviceState?.getNetworkRegistrationInfo(
+            NetworkRegistrationInfo.DOMAIN_CS, AccessNetworkConstants.TRANSPORT_TYPE_WWAN)?.isInService == true
+    } catch (t: Throwable) { false }
+
+    /** HD voice can be turned off with: settings put global phh_ims_hd_voice 0 */
+    private fun hdVoice() = Settings.Global.getInt(ctxt.contentResolver, "phh_ims_hd_voice", 1) != 0
+
+    /* Calls: at most one is talking, a second one can wait, ring or be on hold */
+    private val calls = CopyOnWriteArrayList<CallSession>()
+    private fun findCall(msg: SipMessage): CallSession? {
+        val id = msg.headers["call-id"]?.getOrNull(0)
+        return calls.firstOrNull { it.callId == id }
+    }
+
+    private fun callActive() = calls.isNotEmpty()
+
+    /** The network the calls run over is gone, and the calls with it. */
+    private fun dropCalls() = calls.forEach { it.drop() }
+
+    /** A new outgoing call. Set its callbacks, then start() it. */
+    fun newCall() = CallSession(true, randomBytes(12).toHex())
+
+    private fun handleAck(request: SipRequest) { findCall(request)?.handleAck(request) }
+    fun handlePrack(request: SipRequest): Int = findCall(request)?.handlePrack(request) ?: 481
+    fun handleUpdate(request: SipRequest): Int = findCall(request)?.answerInDialog(request) ?: 481
+    fun handleCancel(request: SipRequest): Int = findCall(request)?.handleCancel(request) ?: 481
+
+    fun handleCall(request: SipRequest): Int {
+        findCall(request)?.let { return it.answerInDialog(request) }
+        val call = CallSession(false, request.headers["call-id"]!![0])
+        synchronized(calls) {
+            // room for one more, unless we are dialling or already being called
+            if (calls.size >= 2 || calls.any { !it.callStarted.get() }) return 486
+            calls.add(call)
         }
-        notifyCallEnded(ImsReasonInfo(ImsReasonInfo.CODE_USER_TERMINATED_BY_REMOTE, 0, ""))
-        return 200
+        val status = try { call.handleInvite(request) } catch (t: Throwable) {
+            Rlog.w(TAG, "Could not handle the incoming call", t)
+            500
+        }
+        if (status >= 300) call.stop()
+        return status
     }
 
     data class Call(
         val outgoing: Boolean,
         val callHeaders: SipHeadersMap,
         val sdp: ByteArray,
+        val codec: AmrCodec,
         val amrTrack: Int,
         val amrTrackDesc: String,
         val dtmfTrack: Int,
@@ -1213,65 +1101,16 @@ class SipHandler(val ctxt: Context) {
         val rtpRemoteAddr: InetAddress,
         val rtpRemotePort: Int,
         val rtpSocket: DatagramSocket,
-        val hasEarlyMedia: Boolean,
         val sdpVersion: Int = 3,
         val sessionExpires: String? = null,
         val ringReliably: Boolean = false,
         // our SDP went out in a reliable 183: the 200 OK then has none (RFC 6337)
         val sdpDelivered: Boolean = false,
-        // best AMR mode (0 to 7) both sides can do
-        val amrMode: Int = 7,
+        // best AMR mode both sides can do
+        val amrMode: Int,
         // INVITE without SDP: ours goes out in the 200 OK, theirs comes back in the ACK
         val offerInAck: Boolean = false
     )
-
-    private fun handleAck(request: SipRequest) {
-        val call = currentCall ?: return
-        if (!call.offerInAck || callStopped.get() || !isSdp(request) ||
-            call.callHeaders["call-id"]?.get(0) != request.headers["call-id"]?.get(0)) return
-        val answer = sdpLines(request.body)
-        currentCall = call.copy(
-            rtpRemoteAddr = InetAddress.getByName(answer.first { it.startsWith("c=") }.split(" ")[2]),
-            rtpRemotePort = answer.first { it.startsWith("m=audio") }.split(" ")[1].toInt(),
-            amrMode = bestAmrMode(answer, call.amrTrack),
-            offerInAck = false)
-        startMedia()
-    }
-
-    private val amrBits = intArrayOf(95, 103, 118, 134, 148, 159, 204, 244)
-    private val amrRates = intArrayOf(4750, 5150, 5900, 6700, 7400, 7950, 10200, 12200)
-
-    private fun bestAmrMode(sdp: List<String>, track: Int): Int =
-        sdp.firstOrNull { it.removePrefix("a=").startsWith("fmtp:$track ") }
-            ?.let { Regex("mode-set=([0-9, ]+)").find(it) }?.groupValues?.get(1)
-            ?.split(",")?.mapNotNull { it.trim().toIntOrNull() }?.filter { it in 0..7 }?.max() ?: 7
-
-    /** One encoder frame (a header byte, then the speech bits) as bandwidth-efficient payload (RFC 4867). */
-    private fun packAmr(data: ByteArray, pos: Int, mode: Int, cmr: Int): ByteArray {
-        val out = ByteArray((10 + amrBits[mode] + 7) / 8)
-        out[0] = ((cmr shl 4) or (mode shr 1)).toByte()
-        out[1] = (((mode and 1) shl 7) or 0x40).toByte()
-        for (i in 0 until (amrBits[mode] + 7) / 8) {
-            val b = data[pos + 1 + i].toInt() and 0xff
-            out[1 + i] = (out[1 + i].toInt() or (b shr 2)).toByte()
-            if (2 + i < out.size) out[2 + i] = ((b and 3) shl 6).toByte()
-        }
-        return out
-    }
-
-    private fun sendRtp(call: Call, sequence: Int, type: Int, timestamp: Int, payload: ByteArray) {
-        val header = intArrayOf(0x80, type, sequence shr 8, sequence,
-            timestamp shr 24, timestamp shr 16, timestamp shr 8, timestamp, 0x03, 0x00, 0xd2, 0x00)
-        val packet = ByteArray(12 + payload.size) { if (it < 12) header[it].toByte() else payload[it - 12] }
-        // the other side may have moved
-        val to = currentCall?.takeIf { it.rtpSocket === call.rtpSocket } ?: call
-        try {
-            call.rtpSocket.send(DatagramPacket(packet, packet.size, to.rtpRemoteAddr, to.rtpRemotePort))
-        } catch (e: IOException) {
-            // a short network problem must not end the voice for good
-            if (sequence % 250 == 0) Rlog.w(TAG, "Voice packet not sent: $e")
-        }
-    }
 
     /* Keypad tones (RFC 4733), sent by the audio thread in place of the voice */
     private class Tone(val event: Int, @Volatile var stop: Boolean) {
@@ -1279,62 +1118,444 @@ class SipHandler(val ctxt: Context) {
         var frames = 0
         var ends = 0
     }
-    private val tones = ConcurrentLinkedQueue<Tone>()
 
-    fun startTone(c: Char, single: Boolean) {
-        val event = "0123456789*#ABCD".indexOf(c.toUpperCase())
-        if (event >= 0) tones.add(Tone(event, single))
-    }
-    fun stopTone() { tones.forEach { it.stop = true } }
+    /** One call, from the first INVITE to the end. */
+    inner class CallSession(val outgoing: Boolean, val callId: String) {
+        /* What the phone app hears about the call */
+        var onRinging: ((earlyMedia: Boolean) -> Unit)? = null
+        var onStarted: (() -> Unit)? = null
+        var onEnded: ((ImsReasonInfo) -> Unit)? = null
+        var onRemoteHold: ((held: Boolean) -> Unit)? = null
 
-    /** Marker/payload type byte and payload of the tone to send now, or null for voice. */
-    private fun nextTonePacket(timestamp: Int): Triple<Int, Int, List<Int>>? {
-        val tone = tones.peek() ?: return null
-        val track = currentCall?.dtmfTrack ?: -1
-        if (track < 0) { tones.clear(); return null }
-        val first = tone.frames == 0
-        if (first) tone.start = timestamp
-        // at least 100 ms, at most 8 s; the last packet is sent three times
-        val ending = (tone.stop && tone.frames >= 5) || tone.frames >= 400
-        if (ending) tone.ends++ else tone.frames++
-        if (tone.ends >= 3) tones.poll()
-        val duration = tone.frames * 160
-        return Triple((if (first) 0x80 else 0) or track, tone.start,
-            listOf(tone.event, (if (ending) 0x80 else 0) or 10, duration shr 8, duration and 0xff))
-    }
+        val callStopped = AtomicBoolean(false)
+        val callStarted = AtomicBoolean(false)
+        @Volatile var currentCall: Call? = null
+        @Volatile private var rtpSocket: DatagramSocket? = null
+        private val endReported = AtomicBoolean(false)
 
+        // connection of the incoming INVITE: its later answers go there too (RFC 3261 18.2.2)
+        @Volatile private var inviteWriter: OutputStream? = null
+        @Volatile private var outgoingInvite: SipRequest? = null
+        // where in-dialog requests (ACK, BYE) go: the peer's Contact and the recorded route
+        @Volatile private var remoteTarget: String? = null
+        @Volatile private var dialogRoute: List<String>? = null
+        private var respInFlight: SipResponse? = null
+        private val inviteLock = Any()
 
-    @SuppressLint("MissingPermission")
-    fun callEncodeThread() {
-        val call = currentCall!!
-        val serial = callSerial
-        safeThread {
+        /** Ends everything that runs for this call. False when it had ended already. */
+        fun stop(): Boolean {
+            if (callStopped.getAndSet(true)) return false
+            calls.remove(this)
+            rtpSocket?.close()
+            synchronized(prAckWaitLock) { prAckWaitLock.notifyAll() }
+            return true
+        }
+
+        private fun reportEnd(reason: ImsReasonInfo) {
+            if (!endReported.getAndSet(true)) onEnded?.invoke(reason)
+        }
+
+        fun drop() {
+            if (!stop()) return
+            Rlog.w(TAG, "The network of the call is gone")
+            reportEnd(ImsReasonInfo(ImsReasonInfo.CODE_NETWORK_DETACH, 0, ""))
+        }
+
+        /** A request inside the dialog, whoever started it. */
+        private fun dialogRequest(method: SipMethod, extra: SipHeadersMap, body: ByteArray = ByteArray(0)): SipRequest {
+            val call = currentCall!!
+            val route = dialogRoute
+            return SipRequest(
+                method,
+                remoteTarget ?: call.callHeaders["to"]!![0].substringAfter('<').substringBefore('>'),
+                commonHeaders + mapOf(
+                    "from" to call.callHeaders[if (outgoing) "from" else "to"]!!,
+                    "to" to call.callHeaders[if (outgoing) "to" else "from"]!!,
+                    "call-id" to listOf(callId)) +
+                    (if (route != null) mapOf("route" to route) else emptyMap()) +
+                    """
+                    Require: sec-agree
+                    Proxy-Require: sec-agree
+                    P-Access-Network-Info: ${accessNetworkInfo()}
+                    """.toSipHeadersMap() + extra,
+                body)
+        }
+
+        /* Reliable provisional answers (RFC 3262) */
+        private val prAckWaitLock = Object()
+        private val prAckWait = mutableSetOf<Int>()
+
+        private fun waitPrack(v: Int) {
+            synchronized(prAckWaitLock) {
+                // no answer for 32 s: the caller is gone (RFC 3262)
+                var tries = 32
+                while (prAckWait.contains(v) && !callStopped.get() && tries-- > 0) {
+                    prAckWaitLock.wait(1000)
+                }
+                prAckWait.remove(v)
+            }
+        }
+
+        fun handlePrack(request: SipRequest): Int {
+            Rlog.d(TAG, "Received PRACK for ${request.headers["rack"]!![0]}")
+            synchronized(prAckWaitLock) {
+                prAckWait.remove(request.headers["rack"]!![0].split(" ")[0].toInt())
+                prAckWaitLock.notifyAll()
+            }
+            return 200
+        }
+
+        /** Our side of the session, for everything after the first offer. */
+        private fun localSdp(call: Call, qos: List<String> = emptyList(), direction: String = "sendrecv"): ByteArray {
+            val ip = call.rtpSocket.localAddress.let { if (it.isAnyLocalAddress) socket.gLocalAddr() else it }
+            val ipType = if (ip is Inet6Address) "IP6" else "IP4"
+            val tracks = listOf(call.amrTrack, call.dtmfTrack).filter { it >= 0 }.sorted()
+            val lines = mutableListOf(
+                "v=0",
+                "o=- 1 ${call.sdpVersion} IN $ipType ${ip.hostAddress}",
+                "s=phh voice call",
+                "c=IN $ipType ${ip.hostAddress}",
+                "t=0 0",
+                "m=audio ${call.rtpSocket.localPort} RTP/AVP ${tracks.joinToString(" ")}",
+                "b=AS:${call.codec.bandwidth}",
+                "b=RS:0",
+                "b=RR:0",
+                "a=rtpmap:${call.amrTrack} ${call.codec.name}/${call.codec.sampleRate}/1",
+                "a=${call.amrTrackDesc}")
+            if (call.dtmfTrack >= 0) {
+                lines += "a=rtpmap:${call.dtmfTrack} telephone-event/${call.codec.sampleRate}"
+                lines += "a=${call.dtmfTrackDesc}"
+            }
+            lines += "a=ptime:20"
+            lines += "a=maxptime:240"
+            lines += qos
+            lines += "a=$direction"
+            return (lines.joinToString("\r\n") + "\r\n").toByteArray()
+        }
+
+        /* Hold. Each side can hold the call: the one that does sends no voice and wants none. */
+        @Volatile private var localHold = false
+        @Volatile private var remoteHold = false
+        private val holdLock = Any()
+        // the re-INVITE that waits for its answer
+        @Volatile private var pendingInvite: SipRequest? = null
+        private val inviteAnswers = LinkedBlockingQueue<SipResponse>()
+
+        private fun direction(sdp: List<String>): String =
+            sdp.lastOrNull { it in listOf("a=sendrecv", "a=sendonly", "a=recvonly", "a=inactive") }
+                ?.substring(2) ?: "sendrecv"
+
+        /** The answer has to mirror the other side's direction (RFC 3264), and our own hold stays. */
+        private fun answerDirection(offer: List<String>): String {
+            val offered = direction(offer)
+            val weHear = offered == "sendrecv" || offered == "sendonly"
+            val theyHear = offered == "sendrecv" || offered == "recvonly"
+            return when {
+                theyHear && weHear && !localHold -> "sendrecv"
+                theyHear -> "sendonly"
+                weHear && !localHold -> "recvonly"
+                else -> "inactive"
+            }
+        }
+
+        private fun setRemoteHold(held: Boolean) {
+            if (remoteHold == held) return
+            remoteHold = held
+            Rlog.d(TAG, "The other side ${if (held) "holds" else "resumes"} the call")
+            if (callStarted.get() && !callStopped.get()) onRemoteHold?.invoke(held)
+        }
+
+        /** Holds or resumes the call; tells whether the network agreed. */
+        fun setHold(hold: Boolean, done: (Boolean) -> Unit) {
+            safeThread {
+                val ok = try {
+                    synchronized(holdLock) {
+                        when {
+                            currentCall == null || !callStarted.get() || callStopped.get() -> false
+                            localHold == hold -> true
+                            else -> changeHold(hold)
+                        }
+                    }
+                } catch (t: Throwable) {
+                    Rlog.w(TAG, "Could not ${if (hold) "hold" else "resume"} the call", t)
+                    false
+                }
+                Rlog.d(TAG, "${if (hold) "Hold" else "Resume"}: ${if (ok) "done" else "failed"}")
+                done(ok)
+            }
+        }
+
+        private fun changeHold(hold: Boolean): Boolean {
+            val offer = if (!hold) "sendrecv" else if (remoteHold) "inactive" else "sendonly"
+            // silence first: the microphone must not go on while the network thinks about it
+            localHold = hold
+            if (hold) stopMedia()
+            var answer = reinvite(offer)
+            if (answer?.statusCode == 491) {
+                // both sides asked at the same moment (RFC 3261 14.1)
+                Thread.sleep(if (outgoing) 2500 else 1000)
+                answer = reinvite(offer)
+            }
+            val ok = answer != null && answer.statusCode in 200..299
+            if (!ok) {
+                Rlog.w(TAG, "Re-INVITE failed: ${answer?.statusCode}")
+                localHold = !hold
+            }
+            if (!localHold && !callStopped.get()) startMedia()
+            if (answer?.statusCode == 481) drop() // the network does not know the call any more
+            return ok
+        }
+
+        private fun reinvite(direction: String): SipResponse? {
+            if (callStopped.get()) return null
+            val call = currentCall!!.let { it.copy(sdpVersion = it.sdpVersion + 1) }
+            currentCall = call
+            val timer = sessionTimer?.let {
+                mapOf("session-expires" to listOf("$it;refresher=${if (refreshing.get()) "uac" else "uas"}"))
+            } ?: emptyMap()
+            val msg = dialogRequest(SipMethod.INVITE, """
+                Contact: ${callContact()}
+                Allow: INVITE, ACK, CANCEL, BYE, UPDATE, NOTIFY, INFO, MESSAGE, PRACK, OPTIONS
+                Supported: replaces, timer
+                Accept: application/sdp
+                Content-Type: application/sdp
+                """.toSipHeadersMap() + timer, localSdp(call, direction = direction))
+            inviteAnswers.clear()
+            pendingInvite = msg
+            try {
+                send(msg)
+                val answer = inviteAnswers.poll(10, TimeUnit.SECONDS) ?: return null
+                if (answer.statusCode in 200..299 && isSdp(answer)) {
+                    val sdp = sdpLines(answer.body)
+                    updateRemote(sdp)
+                    if (direction == "sendrecv") setRemoteHold(direction(sdp) in listOf("sendonly", "inactive"))
+                }
+                return answer
+            } finally {
+                pendingInvite = null
+            }
+        }
+
+        /** Answers to a re-INVITE: final ones always need an ACK, also when they come too late. */
+        private fun handleReinviteAnswer(resp: SipResponse) {
+            if (resp.statusCode < 200) return
+            val number = resp.headers["cseq"]!![0].substringBefore(' ')
+            val pending = pendingInvite?.takeIf { it.headers["cseq"]!![0].substringBefore(' ') == number }
+            if (resp.statusCode < 300) {
+                resp.headers["contact"]?.getOrNull(0)?.let {
+                    if (it.contains("<sip:")) remoteTarget = extractDestinationFromContact(it)
+                }
+                send(dialogRequest(SipMethod.ACK, mapOf("cseq" to listOf("$number ACK"))))
+            } else if (pending != null) {
+                send(SipRequest(
+                    SipMethod.ACK,
+                    pending.destination,
+                    pending.headers.filter { (k, _) -> k in listOf("via", "from", "call-id", "route", "security-verify") } +
+                        mapOf("to" to resp.headers["to"]!!, "cseq" to listOf("$number ACK"))))
+            }
+            if (pending != null) inviteAnswers.offer(resp)
+        }
+
+        private fun isReinviteAnswer(resp: SipResponse): Boolean {
+            val cseq = resp.headers["cseq"]!![0]
+            return cseq.contains("INVITE") &&
+                cseq.substringBefore(' ') != outgoingInvite?.headers?.get("cseq")?.get(0)?.substringBefore(' ')
+        }
+
+        private fun updateRemote(sdp: List<String>) {
+            val call = currentCall ?: return
+            val address = sdp.firstOrNull { it.startsWith("c=") }?.split(" ")?.getOrNull(2)
+            val port = sdp.firstOrNull { it.startsWith("m=audio") }?.split(" ")?.getOrNull(1)?.toIntOrNull()
+            currentCall = call.copy(
+                // 0.0.0.0 is the old way to hold a call
+                rtpRemoteAddr = address?.let { InetAddress.getByName(it) }?.takeIf { !it.isAnyLocalAddress }
+                    ?: call.rtpRemoteAddr,
+                rtpRemotePort = port?.takeIf { it > 0 } ?: call.rtpRemotePort)
+        }
+
+        /** UPDATE or repeated INVITE inside our call: new media address, hold, or only a sign of life. */
+        fun answerInDialog(request: SipRequest): Int {
+            if (currentCall == null || callStopped.get()) return 481
+            // the INVITE we are ringing for, once more
+            if (!callStarted.get() && request.method == SipMethod.INVITE) return 100
+            val offer = if (isSdp(request)) sdpLines(request.body) else emptyList()
+            // our own change is still being negotiated (RFC 3261 14.2)
+            if (pendingInvite != null && (offer.isNotEmpty() || request.method == SipMethod.INVITE)) return 491
+
+            if (offer.isNotEmpty()) {
+                updateRemote(offer)
+                currentCall = currentCall!!.let { it.copy(sdpVersion = it.sdpVersion + 1) }
+                // while we hold the call, the other side may only repeat what follows from that
+                if (callStarted.get() && !localHold)
+                    setRemoteHold(direction(offer) in listOf("sendonly", "inactive") ||
+                        offer.any { it.startsWith("c=") && it.endsWith(" 0.0.0.0") })
+            }
+            val call = currentCall!!
+            val qos = qosAnswer(offer)
+            val withSdp = offer.isNotEmpty() || request.method == SipMethod.INVITE
+
+            // call timer: the side that refreshes now goes on doing so
+            val expires = request.headers["session-expires"]
+            val require = listOfNotNull(
+                if (qos.isNotEmpty()) "precondition" else null,
+                if (expires != null) "timer" else null)
+            respond(SipResponse(
+                statusCode = 200,
+                statusString = "OK",
+                headersParam =
+                    request.headers.filter { (k, _) -> k in listOf("cseq", "via", "from", "to", "call-id", "record-route") } +
+                        mapOf("contact" to listOf(callContact()), "supported" to listOf("100rel", "replaces", "timer")) +
+                        (if (withSdp) mapOf("content-type" to listOf("application/sdp")) else emptyMap()) +
+                        (if (expires != null) mapOf("session-expires" to expires) else emptyMap()) +
+                        (if (require.isNotEmpty()) mapOf("require" to listOf(require.joinToString(", "))) else emptyMap()),
+                body = if (withSdp) localSdp(call, qos, answerDirection(offer)) else ByteArray(0)
+            ), requestWriter.get())
+
+            // the caller has its side ready now
+            if (!outgoing && qos.none { it == "a=curr:qos remote none" }) sendRinging(call)
+            return 0
+        }
+
+        private val ringingSent = AtomicBoolean(false)
+        private fun sendRinging(call: Call) {
+            if (callStarted.get() || callStopped.get() || !ringingSent.compareAndSet(false, true)) return
+            val reliable = if (call.ringReliably)
+                mapOf("require" to listOf("100rel"), "rseq" to listOf("${reliableSequenceCounter++}")) else emptyMap()
+            respond(SipResponse(
+                statusCode = 180,
+                statusString = "Ringing",
+                headersParam = call.callHeaders + reliable), inviteWriter)
+        }
+
+        fun handleCancel(request: SipRequest): Int {
+            val answered = callStarted.get()
+            if (!stop()) return 200
+            Rlog.d(TAG, "Cancelled call $callId")
+            if (answered || !outgoing) cbLock.withLock { responseCallbacks -= callId }
+            val call = currentCall
+            if (request.method == SipMethod.CANCEL && !outgoing && !answered && call != null) {
+                safeThread {
+                    respond(SipResponse(
+                        statusCode = 487,
+                        statusString = "Request Terminated",
+                        headersParam = call.callHeaders - "contact"), inviteWriter)
+                }
+            }
+            reportEnd(ImsReasonInfo(ImsReasonInfo.CODE_USER_TERMINATED_BY_REMOTE, 0, ""))
+            return 200
+        }
+
+        fun handleAck(request: SipRequest) {
+            val call = currentCall ?: return
+            if (!call.offerInAck || callStopped.get() || !isSdp(request)) return
+            val answer = sdpLines(request.body)
+            currentCall = call.copy(amrMode = bestAmrMode(answer, call.amrTrack, call.codec), offerInAck = false)
+            updateRemote(answer)
+            startMedia()
+        }
+
+        /* Audio */
+        private val mediaStarted = AtomicBoolean(false)
+        // threads of an older run stop
+        @Volatile private var mediaRun = 0
+        private var mediaThreads: List<Thread> = emptyList()
+        // go on after a hold: the other side drops packets that look old
+        @Volatile private var sequenceNumber = 0
+        private val ssrc = randomBytes(4)
+
+        @Synchronized
+        private fun startMedia() {
+            if (callStopped.get() || !mediaStarted.compareAndSet(false, true)) return
+            val call = currentCall!!
+            val run = ++mediaRun
+            mediaThreads = listOf(
+                thread { quietly("in") { receiveVoice(call, run) } },
+                thread { quietly("out") { sendVoice(call, run) } })
+        }
+
+        /** Returns once the microphone and the speaker are free for another call. */
+        @Synchronized
+        private fun stopMedia() {
+            mediaRun++
+            mediaStarted.set(false)
+            mediaThreads.forEach { it.join(1000) }
+        }
+
+        private fun quietly(name: String, body: () -> Unit) {
+            try { body() } catch (t: Throwable) { Rlog.w(TAG, "Call audio $name failed", t) }
+        }
+
+        private fun mediaOver(run: Int) = run != mediaRun || callStopped.get()
+
+        private fun sendRtp(call: Call, sequence: Int, type: Int, timestamp: Int, payload: ByteArray) {
+            val header = intArrayOf(0x80, type, sequence shr 8, sequence,
+                timestamp shr 24, timestamp shr 16, timestamp shr 8, timestamp)
+            val packet = ByteArray(12 + payload.size) {
+                if (it < 8) header[it].toByte() else if (it < 12) ssrc[it - 8] else payload[it - 12]
+            }
+            // the other side may have moved
+            val to = currentCall ?: call
+            try {
+                call.rtpSocket.send(DatagramPacket(packet, packet.size, to.rtpRemoteAddr, to.rtpRemotePort))
+            } catch (e: IOException) {
+                // a short network problem must not end the voice for good
+                if (sequence % 250 == 0) Rlog.w(TAG, "Voice packet not sent: $e")
+            }
+        }
+
+        private val tones = ConcurrentLinkedQueue<Tone>()
+
+        fun startTone(c: Char, single: Boolean) {
+            val event = "0123456789*#ABCD".indexOf(c.toUpperCase())
+            if (event >= 0) tones.add(Tone(event, single))
+        }
+        fun stopTone() { tones.forEach { it.stop = true } }
+
+        /** Marker/payload type byte and payload of the tone to send now, or null for voice. */
+        private fun nextTonePacket(timestamp: Int, frameSamples: Int): Triple<Int, Int, List<Int>>? {
+            val tone = tones.peek() ?: return null
+            val track = currentCall?.dtmfTrack ?: -1
+            if (track < 0) { tones.clear(); return null }
+            val first = tone.frames == 0
+            if (first) tone.start = timestamp
+            // at least 100 ms, at most what fits in the 16 bit duration; the last packet is sent three times
+            val ending = (tone.stop && tone.frames >= 5) || tone.frames >= 65535 / frameSamples
+            if (ending) tone.ends++ else tone.frames++
+            if (tone.ends >= 3) tones.poll()
+            val duration = tone.frames * frameSamples
+            return Triple((if (first) 0x80 else 0) or track, tone.start,
+                listOf(tone.event, (if (ending) 0x80 else 0) or 10, duration shr 8, duration and 0xff))
+        }
+
+        @SuppressLint("MissingPermission")
+        private fun sendVoice(call: Call, run: Int) {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
-            var sequenceNumber = 0
+            val codec = call.codec
+            val first = sequenceNumber
             var encoder: MediaCodec? = null
             var audioRecord: AudioRecord? = null
             try {
-                encoder = MediaCodec.createEncoderByType("audio/3gpp")
-                val mediaFormat = MediaFormat.createAudioFormat("audio/3gpp", 8000, 1)
-                mediaFormat.setInteger(MediaFormat.KEY_BIT_RATE, amrRates[call.amrMode])
+                encoder = MediaCodec.createEncoderByType(codec.mime)
+                val mediaFormat = MediaFormat.createAudioFormat(codec.mime, codec.sampleRate, 1)
+                mediaFormat.setInteger(MediaFormat.KEY_BIT_RATE, codec.rates[call.amrMode])
                 encoder.configure(mediaFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                 encoder.start()
 
                 // until the call is answered: "no data" frames
                 val nothing = byteArrayOf(((call.amrMode shl 4) or 7).toByte(), 0xc0.toByte())
-                while (!callStarted.get() && !callOver(serial)) {
+                while (!callStarted.get() && !mediaOver(run)) {
                     Thread.sleep(20)
-                    sendRtp(call, sequenceNumber, call.amrTrack, sequenceNumber * 160, nothing)
+                    sendRtp(call, sequenceNumber, call.amrTrack, sequenceNumber * codec.frameSamples, nothing)
                     sequenceNumber++
                 }
-                if (callOver(serial)) return@safeThread
+                if (mediaOver(run)) return
 
                 val rnnNoise = Rnnoise()
 
                 // DANGER: Don't open the mic before the user acknowledged opening the call!
 
-                val minBufferSize = AudioRecord.getMinBufferSize(8000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-                audioRecord = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 8000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBufferSize)
+                val minBufferSize = AudioRecord.getMinBufferSize(codec.sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                audioRecord = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, codec.sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBufferSize)
                 audioRecord.startRecording()
 
                 var firstPacket = true
@@ -1342,7 +1563,7 @@ class SipHandler(val ctxt: Context) {
                 val buffer = ByteArray(bufferSize)
                 val bufferPostRnnoise = ByteArray(bufferSize)
                 val outBufInfo = MediaCodec.BufferInfo()
-                while (!callOver(serial)) {
+                while (!mediaOver(run)) {
                     val nRead = audioRecord.read(buffer, 0, buffer.size)
                     if (nRead <= 0) {
                         Thread.sleep(10) // the audio service may be restarting
@@ -1368,21 +1589,22 @@ class SipHandler(val ctxt: Context) {
                         encoder.getOutputBuffer(outBufIdx)!!.get(encoderData)
                         encoder.releaseOutputBuffer(outBufIdx, false)
 
-                        // each frame is 20 ms: 160 samples at 8 kHz
+                        // each frame is 20 ms
                         var bufPos = 0
                         while (bufPos < encoderData.size) {
                             val mode = (encoderData[bufPos].toInt() shr 3) and 0xf
-                            if (mode > 7) break
-                            val frameSize = 1 + (amrBits[mode] + 7) / 8
+                            if (mode >= codec.bits.size) break
+                            val frameSize = 1 + (codec.bits[mode] + 7) / 8
                             if (bufPos + frameSize > encoderData.size) break
-                            val timestamp = sequenceNumber * 160
-                            val tone = nextTonePacket(timestamp)
+                            val timestamp = sequenceNumber * codec.frameSamples
+                            val tone = nextTonePacket(timestamp, codec.frameSamples)
                             if (tone != null) {
                                 val (type, start, payload) = tone
                                 sendRtp(call, sequenceNumber, type, start, payload.map { it.toByte() }.toByteArray())
                             } else {
-                                sendRtp(call, sequenceNumber, (if (firstPacket) 0x80 else 0) or call.amrTrack, timestamp,
-                                    packAmr(encoderData, bufPos, mode, call.amrMode))
+                                // no voice for someone who holds us
+                                if (!remoteHold) sendRtp(call, sequenceNumber, (if (firstPacket) 0x80 else 0) or call.amrTrack,
+                                    timestamp, codec.pack(encoderData, bufPos, mode, call.amrMode))
                                 firstPacket = false
                             }
                             sequenceNumber++
@@ -1394,44 +1616,315 @@ class SipHandler(val ctxt: Context) {
                 // whatever happens, never keep the microphone
                 try { audioRecord?.release() } catch (t: Throwable) { }
                 try { encoder?.release() } catch (t: Throwable) { }
-                Rlog.d(TAG, "Call audio out: $sequenceNumber packets")
+                Rlog.d(TAG, "Call audio out: ${sequenceNumber - first} packets, ${codec.name}")
             }
         }
-    }
 
-    var currentCall: Call? = null
-    fun acceptCall() {
-        safeThread {
-            Rlog.d(TAG, "Accepting call")
-            val call = currentCall!!
-            val timer = call.sessionExpires?.let {
-                mapOf("session-expires" to listOf("$it;refresher=uac"), "require" to listOf("timer"))
-            } ?: emptyMap()
-            if (callStopped.get()) return@safeThread
+        private fun receiveVoice(call: Call, run: Int) {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
+            val codec = call.codec
+            call.rtpSocket.soTimeout = 200
+            val dgramBuf = ByteArray(2048)
+            var received = 0
+            var decoded = 0
+            var played = 0
+            var audioTrack: AudioTrack? = null
+            var decoder: MediaCodec? = null
             try {
+                while (!mediaOver(run)) {
+                    val dgram = DatagramPacket(dgramBuf, dgramBuf.size)
+                    try {
+                        call.rtpSocket.receive(dgram)
+                    } catch (e: SocketTimeoutException) {
+                        continue
+                    } catch (e: IOException) {
+                        if (mediaOver(run)) break
+                        Rlog.w(TAG, "Voice packet not received: $e")
+                        Thread.sleep(20)
+                        continue
+                    }
+                    // while it rings here, the speaker belongs to the ringtone or to another call
+                    if (!outgoing && !callStarted.get()) continue
+                    if (dgram.length < 14) continue
+
+                    // Check RTP payload type
+                    val pt = dgramBuf[1].toUByte().toInt() and 0x7f
+                    if (pt != call.amrTrack) continue
+                    received++
+                    val frame = codec.unpack(dgramBuf, 12, dgram.length) ?: continue
+
+                    if (audioTrack == null) {
+                        val minBufferSize = AudioTrack.getMinBufferSize(codec.sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                        audioTrack = AudioTrack(AudioManager.STREAM_VOICE_CALL, codec.sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, minBufferSize * 2, AudioTrack.MODE_STREAM)
+                        audioTrack.play()
+                        decoder = MediaCodec.createDecoderByType(codec.mime)
+                        decoder.configure(MediaFormat.createAudioFormat(codec.mime, codec.sampleRate, 1), null, null, 0)
+                        decoder.start()
+                    }
+
+                    // Never wait forever here: this thread also empties the output, and the decoder takes
+                    // no input while its output is full
+                    val inBufIndex = decoder!!.dequeueInputBuffer(20_000)
+                    if (inBufIndex >= 0) {
+                        val inBuf = decoder.getInputBuffer(inBufIndex)!!
+                        inBuf.clear()
+                        inBuf.put(frame)
+                        decoder.queueInputBuffer(inBufIndex, 0, frame.size, 0, 0)
+                        decoded++
+                    }
+
+                    //TODO: Support DTX (comfort noise frames that don't repeat)
+                    val outBufInfo = MediaCodec.BufferInfo()
+                    while (true) {
+                        val outBufIndex = decoder.dequeueOutputBuffer(outBufInfo, 0)
+                        if (outBufIndex == MediaCodec.INFO_TRY_AGAIN_LATER) break
+                        if (outBufIndex < 0) continue // format or buffers changed
+                        val outBuf = decoder.getOutputBuffer(outBufIndex)!!
+                        // drop what does not fit, so that a burst does not become a lasting delay
+                        val written = audioTrack.write(outBuf, outBufInfo.size, AudioTrack.WRITE_NON_BLOCKING)
+                        if (written > 0) played += written / 2
+                        decoder.releaseOutputBuffer(outBufIndex, false)
+                    }
+                }
+            } finally {
+                Rlog.d(TAG, "Call audio in: $received packets, $decoded decoded, $played samples played, ${codec.name}")
+                try { audioTrack?.release() } catch (t: Throwable) { }
+                try { decoder?.release() } catch (t: Throwable) { }
+            }
+        }
+
+        /* Incoming calls */
+
+        fun accept() {
+            safeThread {
+                Rlog.d(TAG, "Accepting call")
+                val call = currentCall!!
+                val timer = call.sessionExpires?.let {
+                    mapOf("session-expires" to listOf("$it;refresher=uac"), "require" to listOf("timer"))
+                } ?: emptyMap()
+                if (callStopped.get()) return@safeThread
+                try {
+                    respond(SipResponse(
+                        statusCode = 200,
+                        statusString = "OK",
+                        headersParam = call.callHeaders + timer +
+                            (if (call.sdpDelivered) emptyMap() else mapOf("content-type" to listOf("application/sdp"))),
+                        body = if (call.sdpDelivered) ByteArray(0) else call.sdp), inviteWriter)
+                } catch (t: Throwable) {
+                    Rlog.w(TAG, "Could not answer the call", t)
+                    drop()
+                    return@safeThread
+                }
+
+                callStarted.set(true)
+            }
+        }
+
+        private fun reject() {
+            // the caller may have given up just before
+            if (!stop()) return
+            safeThread {
+                val call = currentCall ?: return@safeThread
                 respond(SipResponse(
-                    statusCode = 200,
-                    statusString = "OK",
-                    headersParam = call.callHeaders + timer +
-                        (if (call.sdpDelivered) emptyMap() else mapOf("content-type" to listOf("application/sdp"))),
-                    body = if (call.sdpDelivered) ByteArray(0) else call.sdp))
-            } catch (t: Throwable) {
-                Rlog.w(TAG, "Could not answer the call", t)
-                dropCall()
-                return@safeThread
+                    statusCode = 486,
+                    statusString = "Busy Here",
+                    headersParam = call.callHeaders - "contact"), inviteWriter)
+            }
+        }
+
+        fun handleInvite(request: SipRequest): Int {
+            // without an offer the call is ours to describe
+            val noOffer = request.body.isEmpty()
+            if (!noOffer && !isSdp(request)) return 488
+            val offer = if (noOffer) listOf(
+                "c=IN IP6 ${localAddr.hostAddress}", "m=audio 9 RTP/AVP 97 100",
+                "a=rtpmap:97 AMR/8000/1", "a=fmtp:97 mode-change-capability=2;octet-align=0;max-red=0",
+                "a=rtpmap:100 telephone-event/8000") else sdpLines(request.body)
+            val attributes = offer.filter { it.startsWith("a=") }.map { it.substring(2) }
+            fun fmtp(track: Int) = attributes.firstOrNull { it.startsWith("fmtp:$track ") }
+            fun tracks(codec: String) = attributes
+                .filter { it.startsWith("rtpmap:") && it.substringAfter(' ').startsWith(codec, ignoreCase = true) }
+                .mapNotNull { it.substringAfter(':').substringBefore(' ').toIntOrNull() }
+
+            // we only do the bandwidth-efficient format, which is the default one
+            fun track(codec: AmrCodec) = tracks("${codec.name}/${codec.sampleRate}")
+                .firstOrNull { fmtp(it)?.contains("octet-align=1") != true }
+            val codec = if (hdVoice() && track(AmrCodec.WIDEBAND) != null) AmrCodec.WIDEBAND else AmrCodec.NARROWBAND
+            val amrTrack = track(codec)
+            val media = offer.firstOrNull { it.startsWith("m=audio") }?.split(" ")
+            val remoteAddr = offer.firstOrNull { it.startsWith("c=") }?.split(" ")?.getOrNull(2)
+            if (amrTrack == null || media == null || remoteAddr == null) {
+                Rlog.w(TAG, "No usable audio in $offer")
+                return 488
+            }
+            // same clock as the voice (RFC 4733)
+            val dtmfTrack = tracks("telephone-event/${codec.sampleRate}").firstOrNull() ?: -1
+
+            inviteWriter = requestWriter.get()
+            request.headers["contact"]?.getOrNull(0)?.let {
+                if (it.contains("<sip:")) remoteTarget = extractDestinationFromContact(it)
+            }
+            dialogRoute = recordedRoute(request.headers)
+
+            val rtpSocket = DatagramSocket(0, localAddr)
+            this.rtpSocket = rtpSocket
+            network.bindSocket(rtpSocket)
+
+            val reliable = hasOption(request, "supported", "100rel") || hasOption(request, "require", "100rel")
+            val qos = if (reliable) qosAnswer(offer) else emptyList()
+
+            // call timer: let the caller's side refresh, unless it wants us to
+            sessionTimer = request.headers["session-expires"]?.getOrNull(0)
+                ?.takeIf { hasOption(request, "supported", "timer") && !it.contains("refresher=uas") }
+                ?.substringBefore(';')?.trim()
+
+            // all our answers must carry the same tag, or the BYE does not match the call
+            val taggedTo = request.headers["to"]!!.map {
+                if (it.contains(";tag=")) it else "$it;tag=${randomBytes(6).toHex()}"
+            }
+            val myHeaders =
+                request.headers.filter { (k, _) -> k in listOf("cseq", "via", "from", "call-id", "record-route") } +
+                    """
+                    Contact: ${callContact()}
+                    Allow: INVITE, ACK, CANCEL, BYE, UPDATE, NOTIFY, INFO, MESSAGE, PRACK, OPTIONS
+                    Supported: 100rel, replaces, timer
+                    P-Access-Network-Info: ${accessNetworkInfo()}
+                    """.toSipHeadersMap() + ("to" to taggedTo)
+
+            val newCall = Call(
+                outgoing = false,
+                codec = codec,
+                amrTrack = amrTrack,
+                // same format as offered: a different mode-set would not be a valid answer
+                amrTrackDesc = fmtp(amrTrack) ?: "fmtp:$amrTrack octet-align=0;max-red=0",
+                dtmfTrack = dtmfTrack,
+                dtmfTrackDesc = "fmtp:$dtmfTrack 0-15",
+                callHeaders = myHeaders,
+                rtpRemoteAddr = InetAddress.getByName(remoteAddr),
+                rtpRemotePort = media[1].toInt(),
+                rtpSocket = rtpSocket,
+                sdp = ByteArray(0),
+                sdpVersion = 2,
+                sessionExpires = sessionTimer,
+                ringReliably = hasOption(request, "require", "100rel"),
+                sdpDelivered = qos.isNotEmpty(),
+                amrMode = bestAmrMode(offer, amrTrack, codec),
+                offerInAck = noOffer
+            )
+            val call = newCall.copy(sdp = localSdp(newCall, qos))
+            currentCall = call
+            // answers to what we ask inside the call
+            setResponseCallback(callId) { resp: SipResponse ->
+                if (isReinviteAnswer(resp)) handleReinviteAnswer(resp)
+                resp.headers["cseq"]!![0].contains("BYE")
             }
 
-            callStarted.set(true)
-        }
-    }
+            // the network vouches for P-Asserted-Identity; it is missing when the caller hides the number
+            val identity = request.headers["p-asserted-identity"]?.getOrNull(0) ?: request.headers["from"]!![0]
+            val number = Regex("(sip|sips|tel):([^@;>]*)").find(identity)?.groups?.get(2)?.value ?: ""
+            Rlog.d(TAG, "Incoming call, ${codec.name}, preconditions: ${qos.isNotEmpty()}")
+            onIncomingCall?.invoke(this, number)
 
-    fun prack(resp: SipResponse) {
-        val who = extractDestinationFromContact(resp.headers["contact"]!![0])
-        val callId = resp.headers["call-id"]!![0]
-        val rseq = resp.headers["rseq"]!![0]
-        val whatToPrack = "$rseq ${resp.headers["cseq"]!![0]}"
-        val msg =
-            SipRequest(
+            safeThread {
+                // Need to sleep a bit so that our 100 Trying is sent first
+                Thread.sleep(200)
+                if (callStopped.get()) return@safeThread
+                if (!noOffer) startMedia()
+
+                if (qos.isNotEmpty()) {
+                    val mySeqCounter = reliableSequenceCounter++
+                    synchronized(prAckWaitLock) { prAckWait.add(mySeqCounter) }
+                    respond(SipResponse(
+                        statusCode = 183,
+                        statusString = "Session Progress",
+                        headersParam = call.callHeaders + mapOf(
+                            "require" to listOf("100rel, precondition"),
+                            "rseq" to listOf("$mySeqCounter"),
+                            "content-type" to listOf("application/sdp")),
+                        body = call.sdp), inviteWriter)
+                    waitPrack(mySeqCounter)
+                    // the caller still has to get ready and tells us with an UPDATE, which starts the ringing.
+                    // It may skip that, as it is only mandatory when it asked for it: do not wait forever.
+                    if (qos.any { it == "a=curr:qos remote none" }) Thread.sleep(4000)
+                }
+                sendRinging(call)
+            }
+            return 100
+        }
+
+        /** The user hangs up, gives up or declines. */
+        fun terminate() {
+            endReported.set(true) // the call session ends it itself
+            val answered = callStarted.get()
+            if (!outgoing && !answered) return reject()
+            // not in the middle of sending the INVITE: the CANCEL has to come after it
+            if (!synchronized(inviteLock) { stop() }) return
+            val invite = outgoingInvite
+            safeThread {
+                if (answered && currentCall != null) {
+                    send(dialogRequest(SipMethod.BYE, emptyMap()))
+                } else if (outgoing && invite != null) {
+                    // same transaction as the INVITE: identical Via, From, To, Call-ID and CSeq number
+                    send(SipRequest(
+                        SipMethod.CANCEL,
+                        invite.destination,
+                        invite.headers.filter { (k, _) -> k in listOf("via", "from", "to", "call-id", "route", "security-verify") } +
+                            ("cseq" to listOf(invite.headers["cseq"]!![0].substringBefore(' ') + " CANCEL"))))
+                }
+            }
+        }
+
+        /* Call timer (RFC 4028), in seconds, and whether keeping it alive is up to us */
+        @Volatile private var sessionTimer: String? = null
+        private val refreshing = AtomicBoolean(false)
+
+        private fun followTimer(resp: SipResponse) {
+            val value = resp.headers["session-expires"]?.getOrNull(0) ?: return
+            val seconds = value.substringBefore(';').trim().toLongOrNull() ?: return
+            sessionTimer = "$seconds"
+            if (value.contains("refresher=uac") && refreshing.compareAndSet(false, true)) refresh(maxOf(45L, seconds / 2))
+        }
+
+        private fun refresh(everySeconds: Long) {
+            myHandler.postDelayed({
+                val call = currentCall
+                if (call != null && !callStopped.get()) {
+                    safeThread {
+                        send(SipRequest(
+                            SipMethod.UPDATE,
+                            remoteTarget ?: outgoingInvite!!.destination,
+                            call.callHeaders + mapOf(
+                                "require" to listOf("sec-agree"),
+                                "session-expires" to listOf("${everySeconds * 2};refresher=uac")) +
+                                (dialogRoute?.let { mapOf("route" to it) } ?: emptyMap())))
+                    }
+                    refresh(everySeconds)
+                }
+            }, everySeconds * 1000)
+        }
+
+        /** Ends an outgoing call that did not work out over IMS; the normal network gets a try if there is one. */
+        private fun outgoingFailed(status: Int, text: String) {
+            // with another call going on over IMS, the normal network is no option
+            val cellular = calls.none { it !== this } && cellularInService()
+            if (!stop()) return
+            val code = when (status) {
+                486, 600 -> ImsReasonInfo.CODE_SIP_BUSY
+                404 -> ImsReasonInfo.CODE_SIP_NOT_FOUND
+                // no answer at all, or the network refuses the service and not this one call
+                0, 380, 403, 488, 500, 501, 503, 504 ->
+                    if (cellular) ImsReasonInfo.CODE_LOCAL_CALL_CS_RETRY_REQUIRED else ImsReasonInfo.CODE_NETWORK_REJECT
+                else -> ImsReasonInfo.CODE_NETWORK_REJECT
+            }
+            Rlog.d(TAG, "Outgoing call failed: $status $text, code $code")
+            reportEnd(ImsReasonInfo(code, status, text))
+        }
+
+        private fun prack(resp: SipResponse) {
+            val who = extractDestinationFromContact(resp.headers["contact"]!![0])
+            val rseq = resp.headers["rseq"]!![0]
+            val whatToPrack = "$rseq ${resp.headers["cseq"]!![0]}"
+            send(SipRequest(
                 SipMethod.PRACK,
                 who,
                 headersParam = commonHeaders + """
@@ -1440,180 +1933,89 @@ class SipHandler(val ctxt: Context) {
                     To: ${resp.headers["to"]!![0]}
                     From: ${resp.headers["from"]!![0]}
                     Call-Id: $callId
-                    """.toSipHeadersMap()
-            )
-        Rlog.d(TAG, "Sending $msg")
-        synchronized(socket.gWriter()) { socket.gWriter().write(msg.toByteArray()) }
-    }
-
-    fun rejectCall() {
-        safeThread {
-            val call = currentCall!!
-            // the caller may have given up just before
-            if (callStopped.getAndSet(true)) return@safeThread
-            respond(SipResponse(
-                statusCode = 486,
-                statusString = "Busy Here",
-                headersParam = call.callHeaders - "contact"))
-
-            onCancelledCall?.invoke(Object(), "", emptyMap())
+                    """.toSipHeadersMap()))
         }
-    }
 
-    fun terminateCall() {
-        val call = currentCall
-        val invite = outgoingInvite
-        val answered = callStarted.get()
-        if (call != null && !call.outgoing && !answered && !callStopped.get()) return rejectCall()
-        val alreadyStopped = callStopped.getAndSet(true)
-        val outgoing = outgoingActive
-        outgoingActive = false // the call session ended it itself
-        if (!alreadyStopped) safeThread {
-            if (answered && call != null) {
-                val local = call.callHeaders[if (call.outgoing) "from" else "to"]!!
-                val remote = call.callHeaders[if (call.outgoing) "to" else "from"]!!
-                val route = dialogRoute
-                send(SipRequest(
-                    SipMethod.BYE,
-                    remoteTarget ?: call.callHeaders["to"]!![0].substringAfter('<').substringBefore('>'),
-                    commonHeaders + mapOf(
-                        "from" to local,
-                        "to" to remote,
-                        "call-id" to call.callHeaders["call-id"]!!) +
-                        (if (route != null) mapOf("route" to route) else emptyMap()) +
-                        """
-                        Require: sec-agree
-                        Proxy-Require: sec-agree
-                        P-Access-Network-Info: ${accessNetworkInfo()}
-                        """.toSipHeadersMap()))
-            } else if (outgoing && invite != null) {
-                // same transaction as the INVITE: identical Via, From, To, Call-ID and CSeq number
-                send(SipRequest(
-                    SipMethod.CANCEL,
-                    invite.destination,
-                    invite.headers.filter { (k, _) -> k in listOf("via", "from", "to", "call-id", "route", "security-verify") } +
-                        ("cseq" to listOf(invite.headers["cseq"]!![0].substringBefore(' ') + " CANCEL"))))
-            }
-        }
-        if (!outgoing && !alreadyStopped) onCancelledCall?.invoke(Object(), "", emptyMap())
-    }
+        /*
+        Note: local/remote none/sendrecv are the precondition extension status.
+        They basically mean that local/remote are pre-allocating resources before fulfilling the call
 
-    /** Keeps an answered call alive when the network leaves that to us (RFC 4028). */
-    private fun refreshCall(invite: SipRequest, everySeconds: Long) {
-        myHandler.postDelayed({
-            val call = currentCall
-            if (outgoingInvite === invite && call != null && callActive()) {
-                safeThread {
-                    send(SipRequest(
-                        SipMethod.UPDATE,
-                        remoteTarget ?: invite.destination,
-                        call.callHeaders + mapOf(
-                            "require" to listOf("sec-agree"),
-                            "session-expires" to listOf("${everySeconds * 2};refresher=uac")) +
-                            (dialogRoute?.let { mapOf("route" to it) } ?: emptyMap())))
+        Outgoing call process:
+        (Note: If not specified, Requests are local => remote, response are remote => local)
+        1. INVITE with SDP containing none current status, and all tracks we can support
+        2. (useless) 100 Trying
+        3. 183 Session Progress with SDP containing none current status, but selected one track and Rseq
+        4. PRACK 183's RSeq and wait for its 200 OK PRACK
+        5. UPDATE with SDP containing local sendrecv and remote none (We're starting decoding/encoding, but don't open mic)
+        6. 200 OK UPDATE with SDP containing local sendrecv and remote sendrecv (precondition fullfilled)
+        7. 183 Session Progress on the INVITE (no SDP, no PRACK)
+        8. UPDATE from remote to local with final SDP (precondition infos can be absent)
+        9. 200 OK UPDATE from local to remote with our final SDP
+        10. 180 Ringing on INVITE (meaning it's actually ringing on the other side)
+        11. 200 OK on INVITE (meaning the call is accepted) (opening mic)
+        12. ACK (no answer?)
+
+        Call is now running
+        During call, remote will regularly send 200 OK on INVITE to keep alive (we have the timer extension enabled)
+        We probably need to keep sending UPDATE-s regularly to keep alive
+         */
+        fun start(phoneNumber: String, hideNumber: Boolean) {
+            calls.add(this)
+            thread {
+                try {
+                    invite(phoneNumber, hideNumber)
+                } catch (t: Throwable) {
+                    Rlog.w(TAG, "Could not start the call", t)
+                    outgoingFailed(0, "Not connected")
                 }
-                refreshCall(invite, everySeconds)
-            }
-        }, everySeconds * 1000)
-    }
-
-    /** Ends an outgoing call that did not work out over IMS; the normal network gets a try if there is one. */
-    private fun outgoingFailed(status: Int, text: String) {
-        callStopped.set(true)
-        val cellular = try {
-            telephonyManager.serviceState?.getNetworkRegistrationInfo(
-                NetworkRegistrationInfo.DOMAIN_CS, AccessNetworkConstants.TRANSPORT_TYPE_WWAN)?.isInService == true
-        } catch (t: Throwable) { false }
-        val code = when (status) {
-            486, 600 -> ImsReasonInfo.CODE_SIP_BUSY
-            404 -> ImsReasonInfo.CODE_SIP_NOT_FOUND
-            // no answer at all, or the network refuses the service and not this one call
-            0, 380, 403, 488, 500, 501, 503, 504 ->
-                if (cellular) ImsReasonInfo.CODE_LOCAL_CALL_CS_RETRY_REQUIRED else ImsReasonInfo.CODE_NETWORK_REJECT
-            else -> ImsReasonInfo.CODE_NETWORK_REJECT
-        }
-        Rlog.d(TAG, "Outgoing call failed: $status $text, code $code")
-        if (outgoingActive) notifyCallEnded(ImsReasonInfo(code, status, text))
-    }
-
-    /*
-    Note: local/remote none/sendrecv are the precondition extension status.
-    They basically mean that local/remote are pre-allocating resources before fulfilling the call
-
-    Outgoing call process:
-    (Note: If not specified, Requests are local => remote, response are remote => local)
-    1. INVITE with SDP containing none current status, and all tracks we can support
-    2. (useless) 100 Trying
-    3. 183 Session Progress with SDP containing none current status, but selected one track and Rseq
-    4. PRACK 183's RSeq and wait for its 200 OK PRACK
-    5. UPDATE with SDP containing local sendrecv and remote none (We're starting decoding/encoding, but don't open mic)
-    6. 200 OK UPDATE with SDP containing local sendrecv and remote sendrecv (precondition fullfilled)
-    7. 183 Session Progress on the INVITE (no SDP, no PRACK)
-    8. UPDATE from remote to local with final SDP (precondition infos can be absent)
-    9. 200 OK UPDATE from local to remote with our final SDP
-    10. 180 Ringing on INVITE (meaning it's actually ringing on the other side)
-    11. 200 OK on INVITE (meaning the call is accepted) (opening mic)
-    12. ACK (no answer?)
-
-    Call is now running
-    During call, remote will regularly send 200 OK on INVITE to keep alive (we have the timer extension enabled)
-    We probably need to keep sending UPDATE-s regularly to keep alive
-     */
-
-    var respInFlight: SipResponse? = null
-    fun call(phoneNumber: String, hideNumber: Boolean) {
-        resetCall(outgoing = true)
-        thread {
-            try {
-                startCall(phoneNumber, hideNumber)
-            } catch (t: Throwable) {
-                Rlog.w(TAG, "Could not start the call", t)
-                outgoingFailed(0, "Not connected")
             }
         }
-    }
 
-    private fun startCall(phoneNumber: String, hideNumber: Boolean) {
-        run {
+        private fun trackOf(codec: AmrCodec) = if (codec == AmrCodec.WIDEBAND) 98 else 97
+        private fun dtmfTrackOf(codec: AmrCodec) = if (codec == AmrCodec.WIDEBAND) 101 else 100
 
+        /** What we offer, in order of preference. */
+        private fun offerSdp(rtpSocket: DatagramSocket, codecs: List<AmrCodec>, version: Int, ready: Boolean): ByteArray {
+            val address = socket.gLocalAddr()
+            val ipType = if (address is Inet6Address) "IP6" else "IP4"
+            val bandwidth = codecs.map { it.bandwidth }.max()
+            val tracks = codecs.map { trackOf(it) } + codecs.map { dtmfTrackOf(it) }
+            return (listOf(
+                "v=0",
+                "o=- 1 $version IN $ipType ${address.hostAddress}",
+                "s=phh voice call",
+                "c=IN $ipType ${address.hostAddress}",
+                "b=AS:$bandwidth",
+                "b=RS:0",
+                "b=RR:0",
+                "t=0 0",
+                "m=audio ${rtpSocket.localPort} RTP/AVP ${tracks.joinToString(" ")}",
+                "b=AS:$bandwidth",
+                "b=RS:0",
+                "b=RR:0",
+                "a=ptime:20",
+                "a=maxptime:240") +
+                codecs.flatMap { listOf(
+                    "a=rtpmap:${trackOf(it)} ${it.name}/${it.sampleRate}/1",
+                    "a=rtpmap:${dtmfTrackOf(it)} telephone-event/${it.sampleRate}",
+                    "a=fmtp:${trackOf(it)} mode-change-capability=2;octet-align=0;max-red=0",
+                    "a=fmtp:${dtmfTrackOf(it)} 0-15") } +
+                listOf(
+                    "a=curr:qos local ${if (ready) "sendrecv" else "none"}",
+                    "a=curr:qos remote none",
+                    "a=des:qos optional local sendrecv",
+                    "a=des:qos optional remote sendrecv",
+                    "a=sendrecv")).joinToString("\n").toByteArray()
+        }
+
+        private fun invite(phoneNumber: String, hideNumber: Boolean) {
             val rtpSocket = DatagramSocket(0, localAddr)
+            this.rtpSocket = rtpSocket
             network.bindSocket(rtpSocket)
-            lastRtpSocket = rtpSocket
-            //rtpSocket.connect(rtpRemoteAddr, rtpRemotePort.toInt())
 
-            val amrTrack = 97
-            val amrTrackDesc = "fmtp:97 mode-change-capability=2;octet-align=0;max-red=0"
-            val dtmfTrack = 100
-            val dtmfTrackDesc = "fmtp:100 0-15"
-            val allTracks = listOf(amrTrack,dtmfTrack).sorted()
-
-            val ipType = if(localAddr is Inet6Address) "IP6" else "IP4"
-
-            val sdp = """
-v=0
-o=- 1 2 IN $ipType ${socket.gLocalAddr().hostAddress}
-s=phh voice call
-c=IN $ipType ${socket.gLocalAddr().hostAddress}
-b=AS:38
-b=RS:0
-b=RR:0
-t=0 0
-m=audio ${rtpSocket.localPort} RTP/AVP ${allTracks.joinToString(" ")}
-b=AS:38
-b=RS:0
-b=RR:0
-a=ptime:20
-a=maxptime:240
-a=rtpmap:$amrTrack AMR/8000/1
-a=rtpmap:$dtmfTrack telephone-event/8000
-a=fmtp:$amrTrack mode-change-capability=2;octet-align=0;max-red=0
-a=fmtp:$dtmfTrack 0-15
-a=curr:qos local none
-a=curr:qos remote none
-a=des:qos optional local sendrecv
-a=des:qos optional remote sendrecv
-a=sendrecv
-                       """.trim().toByteArray()
+            val codecs = if (hdVoice()) listOf(AmrCodec.WIDEBAND, AmrCodec.NARROWBAND) else listOf(AmrCodec.NARROWBAND)
+            var sdpVersion = 2
+            val sdp = offerSdp(rtpSocket, codecs, sdpVersion, false)
 
             // international numbers are global: only national ones need a context
             val to = if (phoneNumber.startsWith("+")) "tel:$phoneNumber"
@@ -1632,7 +2034,6 @@ a=sendrecv
                     From: <$mySip>
                     To: <$to>
                     P-Preferred-Identity: <$mySip>
-                    P-Asserted-Identity: <$mySip>
                     Expires: 600000
                     Require: sec-agree
                     Proxy-Require: sec-agree
@@ -1646,7 +2047,7 @@ a=sendrecv
                     Accept-Contact: *;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel"
                     P-Preferred-Service: urn:urn-7:3gpp-service.ims.icsi.mmtel
                     Contact: $contactTel
-                    """.toSipHeadersMap() + generateCallId() - "p-asserted-identity" +
+                    """.toSipHeadersMap() + mapOf("call-id" to listOf(callId)) +
                     // #31#: the network still knows who we are from P-Preferred-Identity
                     (if (hideNumber) mapOf(
                         "from" to listOf("\"Anonymous\" <sip:anonymous@anonymous.invalid>"),
@@ -1662,12 +2063,16 @@ a=sendrecv
                 )
             outgoingInvite = msg
             val gotAnswer = AtomicBoolean(false)
-            setResponseCallback(msg.headers["call-id"]!![0]) { r: SipResponse ->
+            setResponseCallback(callId) { r: SipResponse ->
                 gotAnswer.set(true)
+                if (isReinviteAnswer(r)) {
+                    handleReinviteAnswer(r)
+                    return@setResponseCallback false
+                }
                 var resp = r
                 var cseq = resp.headers["cseq"]!![0]
-                // late answers for this call must not touch the next one
-                val current = outgoingInvite === msg
+                // after the end, only a late answer to the INVITE still needs something
+                val current = !callStopped.get()
 
                 var rseqHandled = false
                 // If we stopped our process to PRACK a response, start again processing it
@@ -1690,44 +2095,36 @@ a=sendrecv
                 if (current) recordedRoute(resp.headers)?.let { dialogRoute = it.reversed() }
 
                 if (cseq.contains("INVITE") && (resp.statusCode == 200 || resp.statusCode == 202)) {
-                    // TODO Send UI that call started
                     // ACK C-Seq must be the same as INVITE C-Seq
-                    // Extract C-Seq
-                    val cseqLine = resp.headers["cseq"]!![0]
-                    val cseq = cseqLine.split(" ")[0].toInt()
                     val newTo = resp.headers["to"]!![0]
                     val newFrom = resp.headers["from"]!![0]
                     val target = resp.headers["contact"]?.getOrNull(0)?.takeIf { it.contains("<sip:") }
                         ?.let { extractDestinationFromContact(it) } ?: remoteTarget ?: to
                     val route = recordedRoute(resp.headers)?.reversed() ?: dialogRoute
-                    val msg2 =
-                        SipRequest(
-                            SipMethod.ACK,
-                            target,
-                            myHeaders - "content-type" + """
-                                CSeq: $cseq ACK
-                                To: $newTo
-                                From: $newFrom
-                                """.toSipHeadersMap() +
-                                (route?.let { mapOf("route" to it) } ?: emptyMap())
-                        )
-                    synchronized(socket.gWriter()) { socket.gWriter().write(msg2.toByteArray()) }
-                    if (!current || (callStopped.get() && !callStarted.get())) {
+                    send(SipRequest(
+                        SipMethod.ACK,
+                        target,
+                        myHeaders - "content-type" + """
+                            CSeq: ${cseq.substringBefore(' ')} ACK
+                            To: $newTo
+                            From: $newFrom
+                            """.toSipHeadersMap() +
+                            (route?.let { mapOf("route" to it) } ?: emptyMap())))
+                    if (!current) {
                         // answered just as we hung up
                         send(SipRequest(
                             SipMethod.BYE,
                             target,
                             commonHeaders + mapOf("from" to listOf(newFrom), "to" to listOf(newTo),
-                                "call-id" to resp.headers["call-id"]!!,
+                                "call-id" to listOf(callId),
                                 "require" to listOf("sec-agree"), "proxy-require" to listOf("sec-agree")) +
                                 (route?.let { mapOf("route" to it) } ?: emptyMap())))
                         return@setResponseCallback false
                     }
-                    resp.headers["session-expires"]?.getOrNull(0)?.takeIf { it.contains("refresher=uac") }
-                        ?.substringBefore(';')?.trim()?.toLongOrNull()?.let {
-                            if (!callStarted.get()) refreshCall(msg, maxOf(45L, it / 2))
-                        }
-                    if (!callStarted.getAndSet(true)) onOutgoingStarted?.invoke()
+                    // the same answer again: our ACK got lost
+                    if (callStarted.getAndSet(true)) return@setResponseCallback false
+                    followTimer(resp)
+                    onStarted?.invoke()
                     Rlog.d(TAG, "Invite got SUCCESS")
                 } else {
                     Rlog.d(TAG, "Invite got status ${resp.statusCode} = ${resp.statusString}")
@@ -1735,21 +2132,19 @@ a=sendrecv
                     val earlyMedia = resp.headers["p-early-media"]
                         ?.any { it.contains("sendrecv") || it.contains("sendonly") } == true
                     if (cseq.contains("INVITE") && (resp.statusCode == 180 || (resp.statusCode == 183 && earlyMedia)))
-                        onOutgoingRinging?.invoke(earlyMedia)
+                        onRinging?.invoke(earlyMedia)
                     if (resp.statusCode >= 300 && !cseq.contains("INVITE")) {
                         // the answer to the INVITE decides about the call
                         Rlog.w(TAG, "$cseq failed")
                         return@setResponseCallback false
                     }
                     if(resp.statusCode >= 300) {
-                        if (cseq.contains("INVITE")) {
-                            // failures are acknowledged inside the INVITE transaction (same Via)
-                            send(SipRequest(
-                                SipMethod.ACK,
-                                msg.destination,
-                                msg.headers.filter { (k, _) -> k in listOf("via", "from", "call-id", "route", "security-verify") } +
-                                    mapOf("to" to resp.headers["to"]!!, "cseq" to listOf(cseq.substringBefore(' ') + " ACK"))))
-                        }
+                        // failures are acknowledged inside the INVITE transaction (same Via)
+                        send(SipRequest(
+                            SipMethod.ACK,
+                            msg.destination,
+                            msg.headers.filter { (k, _) -> k in listOf("via", "from", "call-id", "route", "security-verify") } +
+                                mapOf("to" to resp.headers["to"]!!, "cseq" to listOf(cseq.substringBefore(' ') + " ACK"))))
                         if (current) outgoingFailed(resp.statusCode, resp.statusString)
                         // The whole call failed, so drop that call-id
                         return@setResponseCallback true
@@ -1762,134 +2157,79 @@ a=sendrecv
                     return@setResponseCallback false
                 }
 
-                val isSdp = isSdp(resp)
                 val isPrecondition = resp.headers["require"]?.find { it.contains("precondition") } != null
 
-                if (!isSdp) return@setResponseCallback false
-
-                val respSdp = resp.body.toString(Charsets.UTF_8).split("[\r\n]+".toRegex()).toList()
-
-                fun sdpElement(command: String): String? {
-                    val v = respSdp.firstOrNull { it.startsWith("$command=")} ?: return null
-                    return v.substring(2)
+                if (!isSdp(resp)) {
+                    // answered without a new description: the one from before counts
+                    if (callStarted.get() && currentCall != null) startMedia()
+                    return@setResponseCallback false
                 }
-                val rtpRemotePort = sdpElement("m")!!.split(" ")[1]
-                val rtpRemoteAddr = InetAddress.getByName(sdpElement("c")!!.split(" ")[2])
-                currentCall = Call(
+
+                val respSdp = sdpLines(resp.body)
+                val media = respSdp.first { it.startsWith("m=audio") }.split(" ")
+                val answered = media.drop(3).mapNotNull { it.toIntOrNull() }
+                val codec = codecs.firstOrNull { trackOf(it) in answered } ?: AmrCodec.NARROWBAND
+                val call = Call(
                     outgoing = true,
-                    amrTrack = amrTrack,
-                    amrTrackDesc = amrTrackDesc,
-                    dtmfTrack = dtmfTrack,
-                    dtmfTrackDesc = dtmfTrackDesc,
+                    codec = codec,
+                    amrTrack = trackOf(codec),
+                    amrTrackDesc = "fmtp:${trackOf(codec)} mode-change-capability=2;octet-align=0;max-red=0",
+                    dtmfTrack = dtmfTrackOf(codec).takeIf { it in answered } ?: -1,
+                    dtmfTrackDesc = "fmtp:${dtmfTrackOf(codec)} 0-15",
                     // Update from/to/call-id based on the response we got to include the remote tag
                     callHeaders = myHeaders - "require" - "content-type" + ("from" to resp.headers["from"]!!) + ("to" to resp.headers["to"]!!) + ("call-id" to resp.headers["call-id"]!!),
-                    rtpRemoteAddr = rtpRemoteAddr,
-                    rtpRemotePort = rtpRemotePort.toInt(),
+                    rtpRemoteAddr = InetAddress.getByName(respSdp.first { it.startsWith("c=") }.split(" ")[2]),
+                    rtpRemotePort = media[1].toInt(),
                     rtpSocket = rtpSocket,
                     sdp = resp.body,
-                    hasEarlyMedia = resp.headers["p-early-media"]?.isNotEmpty() == true,
-                    amrMode = bestAmrMode(respSdp, amrTrack)
+                    sdpVersion = sdpVersion,
+                    amrMode = bestAmrMode(respSdp, trackOf(codec), codec)
                 )
+                currentCall = call
 
-                // This isn't the answer to our INVITE, but to our later precondition UPDATE
-                // TODO Actually check cseq
-                if(resp.headers["cseq"]?.get(0)?.contains("UPDATE") == true) {
-                    if(isSdp && resp.statusCode == 200) {
-                        // Nothing to do here, we've already upgraded the call with the new SDP, everything's fine
-                        return@setResponseCallback false
-                    }
-                }
+                // This isn't the answer to our INVITE, but to our later precondition UPDATE:
+                // the call has the new SDP now, everything's fine
+                if (cseq.contains("UPDATE")) return@setResponseCallback false
 
                 if(isPrecondition && resp.statusCode == 183) {
-                    Rlog.d(TAG, "Handling precondition...")
-                    val currLocal = respSdp.first { it.startsWith("a=curr:qos local")}
-                    // No resource has been allocated at either side
-                    val localNone = currLocal.contains("none")
-                    Rlog.d(TAG, "precondition: Curr is $currLocal $localNone")
-                    val currRemote = respSdp.first { it.startsWith("a=curr:qos remote")}
-                    val remoteNone = currRemote.contains("none")
+                    val localNone = respSdp.any { it.startsWith("a=curr:qos local") && it.contains("none") }
+                    Rlog.d(TAG, "Handling precondition, the other side is ${if (localNone) "not " else ""}ready")
 
                     if (localNone) {
                         // "Allocating our local resource" and update the call
                         startMedia()
 
-                        // our own SDP again, now with our side ready
-                        val newSdp = sdp.toString(Charsets.UTF_8)
-                            .replace("o=- 1 2 ", "o=- 1 3 ")
-                            .replace("a=curr:qos local none", "a=curr:qos local sendrecv")
-                            .toByteArray()
-
-                        // inside the dialog: to the peer's Contact, through the recorded route
-                        val msg2 =
-                            SipRequest(
-                                SipMethod.UPDATE,
-                                remoteTarget ?: to,
-                                currentCall!!.callHeaders +
-                                    mapOf("content-type" to listOf("application/sdp"), "require" to listOf("sec-agree")) +
-                                    (dialogRoute?.let { mapOf("route" to it) } ?: emptyMap()),
-                                newSdp
-                            )
-                        Rlog.d(TAG, "Sending $msg2")
-                        synchronized(socket.gWriter()) { socket.gWriter().write(msg2.toByteArray()) }
+                        // our own offer again, now with our side ready and what was agreed on.
+                        // Inside the dialog: to the peer's Contact, through the recorded route
+                        sdpVersion = 3
+                        currentCall = call.copy(sdpVersion = sdpVersion)
+                        send(SipRequest(
+                            SipMethod.UPDATE,
+                            remoteTarget ?: to,
+                            call.callHeaders +
+                                mapOf("content-type" to listOf("application/sdp"), "require" to listOf("sec-agree")) +
+                                (dialogRoute?.let { mapOf("route" to it) } ?: emptyMap()),
+                            offerSdp(rtpSocket, listOf(codec), sdpVersion, true)))
                     }
 
                     return@setResponseCallback false
                 }
 
                 // audio with early media, or at the latest once the call is answered
-                if((!isPrecondition && resp.statusCode == 183) || (cseq.contains("INVITE") && resp.statusCode == 200)) {
-                    startMedia()
-                }
-
-                   /* } else {
-                        imsMediaManager.openSession(
-                            rtpSocket, fakeRtcpSocket,
-                            ImsMediaSession.SESSION_TYPE_AUDIO,
-                            AudioConfig.Builder()
-                                .setCodecType(AudioConfig.CODEC_AMR)
-                                .setRxPayloadTypeNumber(amrTrack.toByte())
-                                .setTxPayloadTypeNumber(amrTrack.toByte())
-                                .setRemoteRtpAddress(InetSocketAddress(rtpRemoteAddr, rtpRemotePort.toInt()))
-                                .setSamplingRateKHz(8)
-                                .setAmrParams(AmrParams.Builder()
-                                    .setOctetAligned(false)
-                                    .setAmrMode(AmrParams.AMR_MODE_7)
-                                    .build())
-                                .setMediaDirection(RtpConfig.MEDIA_DIRECTION_SEND_RECEIVE)
-                                .build(),
-                            myExecutor,
-                            object: AudioSessionCallback() {
-                                override fun onOpenSessionSuccess(session: ImsMediaSession) {
-                                    Rlog.d(TAG, "Opened session $session")
-                                    currentCall = Call(
-                                        amrTrack = amrTrack,
-                                        amrTrackDesc = amrTrackDesc,
-                                        dtmfTrack = dtmfTrack,
-                                        dtmfTrackDesc = dtmfTrackDesc,
-                                        callHeaders = myHeaders - "require" - "content-type" + "Supported: precondition, 100rel, replaces, timer".toSipHeadersMap(),
-                                        rtpRemoteAddr = rtpRemoteAddr,
-                                        rtpRemotePort = rtpRemotePort.toInt(),
-                                        rtpSocket = rtpSocket,
-                                        sdp = resp.body,
-                                        imsMediaSession = session)
-                                }
-
-                                override fun onOpenSessionFailure(error: Int) {
-                                    Rlog.d(TAG, "Failed to open session $error")
-                                }
-                                override fun onSessionClosed() {
-                                    Rlog.d(TAG, "Session closed")
-                                }
-                            }
-                        )
-                    }*/
+                if(resp.statusCode == 183 || resp.statusCode == 200) startMedia()
                 false // Return true when we want to stop receiving messages for that call
             }
             val session = sessionId
-            send(msg)
+            synchronized(inviteLock) {
+                if (callStopped.get()) { // given up before it began
+                    rtpSocket.close()
+                    return
+                }
+                send(msg)
+            }
             // even a busy network answers with 100 Trying at once: no answer means a dead connection
             myHandler.postDelayed({
-                if (!gotAnswer.get() && outgoingInvite === msg && callActive()) {
+                if (!gotAnswer.get() && !callStopped.get()) {
                     outgoingFailed(0, "No answer from the network")
                     onSessionBroken(session)
                 }
@@ -1897,229 +2237,11 @@ a=sendrecv
         }
     }
 
-    fun callDecodeThread() {
-        val call = currentCall!!
-        val serial = callSerial
-        // Receiving thread
-        safeThread {
-            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
-            call.rtpSocket.soTimeout = 500
-            val minBufferSize = AudioTrack.getMinBufferSize(8000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val audioTrack = AudioTrack(AudioManager.STREAM_VOICE_CALL, 8000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, minBufferSize * 2, AudioTrack.MODE_STREAM)
-            var received = 0
-            var decoded = 0
-            var played = 0
-            var codec: MediaCodec? = null
-            try {
-            audioTrack.play()
-            val decoder = MediaCodec.createDecoderByType("audio/3gpp")
-            codec = decoder
-            val mediaFormat = MediaFormat.createAudioFormat("audio/3gpp", 8000, 1)
-            decoder.configure(mediaFormat, null, null, 0)
-            decoder.start()
-
-            while(true) {
-                if(callOver(serial)) break
-                val dgramBuf = ByteArray(2048)
-                val dgram = DatagramPacket(dgramBuf, dgramBuf.size)
-                try {
-                    call.rtpSocket.receive(dgram)
-                } catch (e: SocketTimeoutException) {
-                    continue
-                } catch (e: IOException) {
-                    if (callOver(serial)) break
-                    Rlog.w(TAG, "Voice packet not received: $e")
-                    Thread.sleep(20)
-                    continue
-                }
-                if (dgram.length < 14) continue
-
-                // Check RTP payload type
-                val pt = dgramBuf[1].toUByte().toInt() and 0x7f
-                if (pt != call.amrTrack) continue
-                received++
-
-                val ft = (((dgramBuf[12].toInt() and 7) shl 1) or ((dgramBuf[13].toInt() and 0x80) shr 7))
-
-                // speech bits for AMR 4.75 to 12.2 kbps, then comfort noise; 15 is "no data"
-                val bits = intArrayOf(95, 103, 118, 134, 148, 159, 204, 244, 39).getOrNull(ft) ?: continue
-                val bytes = (bits + 7) / 8
-                // 12 bytes of RTP header, then 10 bits of AMR header (CMR, F, FT, Q)
-                if (dgram.length < 12 + (10 + bits + 7) / 8) continue
-
-                val baOs = ByteArrayOutputStream()
-                baOs.write((ft shl 3) or 4)
-                for(i in 13 until 13 + bytes) {
-                    // Take 6 bits left, 2 bits right
-                    val left = (dgramBuf[i].toInt() and 0x3f) shl 2
-                    val right = (dgramBuf[i + 1].toInt() shr 6) and 0x3
-                    baOs.write(left or right)
-                }
-
-                // Never wait forever here: this thread also empties the output, and the decoder takes
-                // no input while its output is full
-                val inBufIndex = decoder.dequeueInputBuffer(20_000)
-                if (inBufIndex >= 0) {
-                    val inBuf = decoder.getInputBuffer(inBufIndex)!!
-                    val data = baOs.toByteArray()
-                    inBuf.clear()
-                    inBuf.put(data)
-                    decoder.queueInputBuffer(inBufIndex, 0, data.size, 0, 0)
-                    decoded++
-                }
-
-                //TODO: Support DTX (comfort noise frames that don't repeat)
-                val outBufInfo = MediaCodec.BufferInfo()
-                while (true) {
-                    val outBufIndex = decoder.dequeueOutputBuffer(outBufInfo, 0)
-                    if (outBufIndex == MediaCodec.INFO_TRY_AGAIN_LATER) break
-                    if (outBufIndex < 0) continue // format or buffers changed
-                    val outBuf = decoder.getOutputBuffer(outBufIndex)!!
-                    // drop what does not fit, so that a burst does not become a lasting delay
-                    val written = audioTrack.write(outBuf, outBufInfo.size, AudioTrack.WRITE_NON_BLOCKING)
-                    if (written > 0) played += written / 2
-                    decoder.releaseOutputBuffer(outBufIndex, false)
-                }
-            }
-            } finally {
-                Rlog.d(TAG, "Call audio in: $received packets, $decoded decoded, $played samples played")
-                try { audioTrack.release() } catch (t: Throwable) { }
-                try { codec?.release() } catch (t: Throwable) { }
-            }
-        }
-    }
-
-    fun extractDestinationFromContact(contact: String): String {
-        val r = Regex(".*<(sip:[^>]*)>.*")
-        return r.find(contact)!!.groups[1]!!.value
-    }
-
-    val callStopped = AtomicBoolean(false)
-    val callStarted = AtomicBoolean(false)
-    val updateReceived = AtomicBoolean(false)
-
-    val prAckWaitLock = Object()
-    var prAckWait = mutableSetOf<Int>()
-    private fun hasOption(request: SipRequest, header: String, option: String) =
-        request.headers[header]?.any { it.split(",").any { o -> o.trim() == option } } == true
-
-    fun handleCall(request: SipRequest): Int {
-        val callId = request.headers["call-id"]!![0]
-        val active = currentCall?.takeIf { !callStopped.get() }
-        if (active != null && active.callHeaders["call-id"]?.get(0) == callId) return answerInDialog(request)
-        if (active != null || outgoingActive) return 486
-
-        // without an offer the call is ours to describe
-        val noOffer = request.body.isEmpty()
-        if (!noOffer && !isSdp(request)) return 488
-        val offer = if (noOffer) listOf(
-            "c=IN IP6 ${localAddr.hostAddress}", "m=audio 9 RTP/AVP 97 100",
-            "a=rtpmap:97 AMR/8000/1", "a=fmtp:97 mode-change-capability=2;octet-align=0;max-red=0",
-            "a=rtpmap:100 telephone-event/8000") else sdpLines(request.body)
-        val attributes = offer.filter { it.startsWith("a=") }.map { it.substring(2) }
-        fun fmtp(track: Int) = attributes.firstOrNull { it.startsWith("fmtp:$track ") }
-        fun tracks(codec: String) = attributes
-            .filter { it.startsWith("rtpmap:") && it.substringAfter(' ').startsWith(codec, ignoreCase = true) }
-            .mapNotNull { it.substringAfter(':').substringBefore(' ').toIntOrNull() }
-
-        // we only do the bandwidth-efficient format, which is the default one
-        val amrTrack = tracks("AMR/8000").firstOrNull { fmtp(it)?.contains("octet-align=1") != true }
-        val media = offer.firstOrNull { it.startsWith("m=audio") }?.split(" ")
-        val remoteAddr = offer.firstOrNull { it.startsWith("c=") }?.split(" ")?.getOrNull(2)
-        if (amrTrack == null || media == null || remoteAddr == null) {
-            Rlog.w(TAG, "No usable audio in $offer")
-            return 488
-        }
-        val dtmfTrack = tracks("telephone-event/8000").firstOrNull() ?: -1
-
-        resetCall(outgoing = false)
-        inviteWriter = requestWriter.get()
-        request.headers["contact"]?.getOrNull(0)?.let {
-            if (it.contains("<sip:")) remoteTarget = extractDestinationFromContact(it)
-        }
-        dialogRoute = recordedRoute(request.headers)
-
-        val rtpSocket = DatagramSocket(0, localAddr)
-        network.bindSocket(rtpSocket)
-        lastRtpSocket = rtpSocket
-
-        val reliable = hasOption(request, "supported", "100rel") || hasOption(request, "require", "100rel")
-        val qos = if (reliable) qosAnswer(offer) else emptyList()
-
-        // call timer: let the caller's side refresh, unless it wants us to
-        val sessionExpires = request.headers["session-expires"]?.getOrNull(0)
-            ?.takeIf { hasOption(request, "supported", "timer") && !it.contains("refresher=uas") }
-            ?.substringBefore(';')?.trim()
-
-        // all our answers must carry the same tag, or the BYE does not match the call
-        val taggedTo = request.headers["to"]!!.map {
-            if (it.contains(";tag=")) it else "$it;tag=${randomBytes(6).toHex()}"
-        }
-        val myHeaders =
-            request.headers.filter { (k, _) -> k in listOf("cseq", "via", "from", "call-id", "record-route") } +
-                """
-                Contact: ${callContact()}
-                Allow: INVITE, ACK, CANCEL, BYE, UPDATE, NOTIFY, INFO, MESSAGE, PRACK, OPTIONS
-                Supported: 100rel, replaces, timer
-                P-Access-Network-Info: ${accessNetworkInfo()}
-                """.toSipHeadersMap() + ("to" to taggedTo)
-
-        val newCall = Call(
-            outgoing = false,
-            amrTrack = amrTrack,
-            // same format as offered: a different mode-set would not be a valid answer
-            amrTrackDesc = fmtp(amrTrack) ?: "fmtp:$amrTrack octet-align=0;max-red=0",
-            dtmfTrack = dtmfTrack,
-            dtmfTrackDesc = "fmtp:$dtmfTrack 0-15",
-            callHeaders = myHeaders,
-            rtpRemoteAddr = InetAddress.getByName(remoteAddr),
-            rtpRemotePort = media[1].toInt(),
-            rtpSocket = rtpSocket,
-            sdp = ByteArray(0),
-            hasEarlyMedia = false,
-            sdpVersion = 2,
-            sessionExpires = sessionExpires,
-            ringReliably = hasOption(request, "require", "100rel"),
-            sdpDelivered = qos.isNotEmpty(),
-            amrMode = bestAmrMode(offer, amrTrack),
-            offerInAck = noOffer
-        )
-        val call = newCall.copy(sdp = localSdp(newCall, qos))
-        currentCall = call
-        val serial = callSerial
-
-        // the network vouches for P-Asserted-Identity; it is missing when the caller hides the number
-        val identity = request.headers["p-asserted-identity"]?.getOrNull(0) ?: request.headers["from"]!![0]
-        val number = Regex("(sip|sips|tel):([^@;>]*)").find(identity)?.groups?.get(2)?.value ?: ""
-        Rlog.d(TAG, "Incoming call, preconditions: ${qos.isNotEmpty()}")
-        onIncomingCall?.invoke(Object(), number, mapOf("call-id" to callId))
-
-        safeThread {
-            // Need to sleep a bit so that our 100 Trying is sent first
-            Thread.sleep(200)
-            if (callOver(serial)) return@safeThread
-            if (!noOffer) startMedia()
-
-            if (qos.isNotEmpty()) {
-                val mySeqCounter = reliableSequenceCounter++
-                synchronized(prAckWaitLock) { prAckWait.add(mySeqCounter) }
-                respond(SipResponse(
-                    statusCode = 183,
-                    statusString = "Session Progress",
-                    headersParam = call.callHeaders + mapOf(
-                        "require" to listOf("100rel, precondition"),
-                        "rseq" to listOf("$mySeqCounter"),
-                        "content-type" to listOf("application/sdp")),
-                    body = call.sdp))
-                waitPrack(mySeqCounter)
-                // the caller still has to get ready and tells us with an UPDATE, which starts the ringing.
-                // It may skip that, as it is only mandatory when it asked for it: do not wait forever.
-                if (qos.any { it == "a=curr:qos remote none" }) Thread.sleep(4000)
-            }
-            if (serial == callSerial) sendRinging(call)
-        }
-        return 100
-    }
+    private fun bestAmrMode(sdp: List<String>, track: Int, codec: AmrCodec): Int =
+        sdp.firstOrNull { it.removePrefix("a=").startsWith("fmtp:$track ") }
+            ?.let { Regex("mode-set=([0-9, ]+)").find(it) }?.groupValues?.get(1)
+            ?.split(",")?.mapNotNull { it.trim().toIntOrNull() }?.filter { it in codec.bits.indices }?.max()
+            ?: codec.defaultMode
 
     fun handleSms(request: SipRequest): Int {
         val sms = request.body.SipSmsDecode()

@@ -64,6 +64,8 @@ public class IwlanQualifiedNetworksService extends QualifiedNetworksService {
         private final ConnectivityManager mConnectivityManager;
         private final SubscriptionManager mSubscriptionManager;
         private boolean mWifi;
+        private boolean mWifiConnected;
+        private boolean mInCall;
         private boolean mLte;
         private int mSubId = SubscriptionManager.INVALID_SUBSCRIPTION_ID;
         private TelephonyManager mTelephonyManager;
@@ -74,7 +76,8 @@ public class IwlanQualifiedNetworksService extends QualifiedNetworksService {
                 new ConnectivityManager.NetworkCallback() {
                     @Override
                     public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
-                        mWifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                        mWifiConnected = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+                        mWifi = mWifiConnected
                                 && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
                         evaluate();
                     }
@@ -82,6 +85,7 @@ public class IwlanQualifiedNetworksService extends QualifiedNetworksService {
                     @Override
                     public void onLost(Network network) {
                         mWifi = false;
+                        mWifiConnected = false;
                         evaluate();
                     }
                 };
@@ -140,6 +144,7 @@ public class IwlanQualifiedNetworksService extends QualifiedNetworksService {
                 stopListening();
                 mSubId = subId;
                 mLte = false;
+                mInCall = false;
                 if (SubscriptionManager.isValidSubscriptionId(subId)) {
                     mTelephonyManager = mContext.getSystemService(TelephonyManager.class)
                             .createForSubscriptionId(subId);
@@ -155,9 +160,16 @@ public class IwlanQualifiedNetworksService extends QualifiedNetworksService {
                                             == TelephonyManager.NETWORK_TYPE_LTE;
                             evaluate();
                         }
+
+                        @Override
+                        public void onCallStateChanged(int state, String number) {
+                            mInCall = state != TelephonyManager.CALL_STATE_IDLE;
+                            evaluate();
+                        }
                     };
                     mTelephonyManager.listen(mPhoneStateListener,
-                            PhoneStateListener.LISTEN_SERVICE_STATE);
+                            PhoneStateListener.LISTEN_SERVICE_STATE
+                                    | PhoneStateListener.LISTEN_CALL_STATE);
                 }
             }
             evaluate();
@@ -186,6 +198,12 @@ public class IwlanQualifiedNetworksService extends QualifiedNetworksService {
                     && !(mode == ImsMmTelManager.WIFI_MODE_CELLULAR_PREFERRED && mLte);
             Log.d(TAG, "slot " + getSlotIndex() + " wfc=" + wfcEnabled + " mode=" + mode
                     + " wifi=" + mWifi + " lte=" + mLte + " -> " + (useWifi ? "IWLAN" : "EUTRAN"));
+            // Moving the IMS network ends a call: wait, unless the Wi-Fi it runs over is gone anyway
+            boolean onWifi = mLast != null && mLast.get(0) == AccessNetworkType.IWLAN;
+            if (mInCall && useWifi != onWifi && !(onWifi && !mWifiConnected)) {
+                Log.d(TAG, "in a call, not moving");
+                return;
+            }
             report(useWifi
                     ? Arrays.asList(AccessNetworkType.IWLAN, AccessNetworkType.EUTRAN)
                     : Arrays.asList(AccessNetworkType.EUTRAN));

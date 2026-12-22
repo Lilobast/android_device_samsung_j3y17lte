@@ -100,6 +100,9 @@ class SipConnectionTcp(
 
     override fun close() {
         socket.close()
+        // not freed by closing the socket, and there is a limit per app
+        if (this::inTransform.isInitialized) inTransform.close()
+        if (this::outTransform.isInitialized) outTransform.close()
     }
 
     override fun enableIpsec(
@@ -139,6 +142,12 @@ class SipConnectionTcpServer(
             serverSocket.javaClass.getMethod("getFileDescriptor\$").invoke(serverSocket)
                 as FileDescriptor
         network.bindSocket(serverSocketFd)
+    }
+
+    fun close() {
+        serverSocket.close()
+        if (this::inTransform.isInitialized) inTransform.close()
+        if (this::outTransform.isInitialized) outTransform.close()
     }
 
     fun accept(): Pair<SipReader, OutputStream> {
@@ -271,6 +280,9 @@ class SipConnectionUdp(
 
     override fun close() {
         socket.close()
+        // not freed by closing the socket, and there is a limit per app
+        if (this::inTransform.isInitialized) inTransform.close()
+        if (this::outTransform.isInitialized) outTransform.close()
     }
 
     override fun enableIpsec(
@@ -310,6 +322,12 @@ class SipConnectionUdpServer(
         socketFd =
             socket.javaClass.getMethod("getFileDescriptor\$").invoke(socket)
                 as FileDescriptor
+    }
+
+    fun close() {
+        socket.close()
+        if (this::inTransform.isInitialized) inTransform.close()
+        if (this::outTransform.isInitialized) outTransform.close()
     }
 
     fun gReader(): SipReader {

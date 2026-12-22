@@ -93,7 +93,9 @@ class PhhMmTelFeature(val slotId: Int) : PhhMmTelFeatureProtected(slotId) {
                         else mListener?.callSessionInitiatedFailed(reason)
                     }
                 }
-                sipHandler.call(callee)
+                val hideNumber = profile.getCallExtraInt(ImsCallProfile.EXTRA_OIR,
+                    ImsCallProfile.OIR_DEFAULT) == ImsCallProfile.OIR_PRESENTATION_RESTRICTED
+                sipHandler.call(callee, hideNumber)
             }
 
             override fun reject(reason: Int) {
@@ -110,8 +112,18 @@ class PhhMmTelFeature(val slotId: Int) : PhhMmTelFeatureProtected(slotId) {
             }
 
             override fun sendDtmf(c: Char, result: Message?) {
-                Rlog.d(TAG, "DTMF is not supported yet")
+                sipHandler.startTone(c, true)
                 result?.replyTo?.send(result)
+            }
+            override fun startDtmf(c: Char) = sipHandler.startTone(c, false)
+            override fun stopDtmf() = sipHandler.stopTone()
+
+            // not supported: say so, or the phone app waits forever
+            override fun hold(profile: ImsStreamMediaProfile) {
+                mListener?.callSessionHoldFailed(ImsReasonInfo(ImsReasonInfo.CODE_UNSPECIFIED, 0, ""))
+            }
+            override fun resume(profile: ImsStreamMediaProfile) {
+                mListener?.callSessionResumeFailed(ImsReasonInfo(ImsReasonInfo.CODE_UNSPECIFIED, 0, ""))
             }
         }
     }
@@ -195,6 +207,22 @@ class PhhMmTelFeature(val slotId: Int) : PhhMmTelFeatureProtected(slotId) {
             setCurrentTech(tech)
         }
         imsSms.sipHandler = sipHandler
+
+        // Everything here belongs to this SIM. With another one, start over: the system restarts us.
+        val imsi = imsService.getSystemService(TelephonyManager::class.java).subscriberId
+        imsService.mainExecutor.execute {
+            imsService.getSystemService(SubscriptionManager::class.java).addOnSubscriptionsChangedListener(
+                imsService.mainExecutor, object : SubscriptionManager.OnSubscriptionsChangedListener() {
+                    override fun onSubscriptionsChanged() {
+                        val now = try {
+                            imsService.getSystemService(TelephonyManager::class.java).subscriberId
+                        } catch (t: Throwable) { null }
+                        if (now.isNullOrEmpty() || now == imsi) return
+                        Rlog.w(TAG, "Another SIM, restarting")
+                        android.os.Process.killProcess(android.os.Process.myPid())
+                    }
+                })
+        }
         sipHandler.onSmsReceived = imsSms::onSmsReceived
         sipHandler.onSmsStatusReportReceived = imsSms::onSmsStatusReportReceived
 
@@ -258,6 +286,21 @@ class PhhMmTelFeature(val slotId: Int) : PhhMmTelFeatureProtected(slotId) {
                     Rlog.d(TAG, "Deflecting call to $deflectNumber")
                 }
 
+                override fun isInCall(): Boolean = mState == State.ESTABLISHED
+
+                override fun sendDtmf(c: Char, result: Message?) {
+                    sipHandler.startTone(c, true)
+                    result?.replyTo?.send(result)
+                }
+                override fun startDtmf(c: Char) = sipHandler.startTone(c, false)
+                override fun stopDtmf() = sipHandler.stopTone()
+                override fun hold(profile: ImsStreamMediaProfile) {
+                    callListener?.callSessionHoldFailed(ImsReasonInfo(ImsReasonInfo.CODE_UNSPECIFIED, 0, ""))
+                }
+                override fun resume(profile: ImsStreamMediaProfile) {
+                    callListener?.callSessionResumeFailed(ImsReasonInfo(ImsReasonInfo.CODE_UNSPECIFIED, 0, ""))
+                }
+
                 override fun reject(reason: Int) {
                     sipHandler.rejectCall()
                     Rlog.d(TAG, "Rejecting call $reason")
@@ -306,7 +349,16 @@ class PhhMmTelFeature(val slotId: Int) : PhhMmTelFeatureProtected(slotId) {
     }
 
     override fun shouldProcessCall(numbers: Array<out String>): Int {
-        Rlog.d(TAG, "Should process call? ${numbers.toList()}")
-        return PROCESS_CALL_IMS
+        // Emergency calls need their own registration and location, which we do not have: the normal
+        // network handles them, with any operator in range
+        val emergency = try {
+            val telephonyManager = PhhImsService.Companion.instance!!.getSystemService(TelephonyManager::class.java)
+            numbers.any { telephonyManager.isEmergencyNumber(it) }
+        } catch (t: Throwable) {
+            Rlog.w(TAG, "Cannot check for an emergency number", t)
+            numbers.any { it.length <= 3 }
+        }
+        Rlog.d(TAG, "Should process call? emergency=$emergency")
+        return if (emergency) PROCESS_CALL_CSFB else PROCESS_CALL_IMS
     }
 }

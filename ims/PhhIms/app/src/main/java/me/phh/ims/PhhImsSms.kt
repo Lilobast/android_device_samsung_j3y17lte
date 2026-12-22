@@ -44,7 +44,7 @@ class PhhImsSms(val slotId: Int) : ImsSmsImplBase() {
                 onSendSmsResultError(
                     token,
                     messageRef,
-                    ImsSmsImplBase.SEND_STATUS_ERROR_RETRY,
+                    ImsSmsImplBase.SEND_STATUS_ERROR_FALLBACK,
                     SmsManager.RESULT_ERROR_NO_SERVICE,
                     RESULT_NO_NETWORK_ERROR
                 )
@@ -53,24 +53,21 @@ class PhhImsSms(val slotId: Int) : ImsSmsImplBase() {
             sipHandler.sendSms(
                 smsc,
                 pdu,
-                messageRef,
-                {
-                    // success cb
-                    onSendSmsResultSuccess(token, messageRef)
-                },
-                {
-                    // XXX better error code
+                { ref: Int -> onSendSmsResultSuccess(token, ref) },
+                { retryOnCellular: Boolean ->
                     onSendSmsResultError(
                         token,
                         messageRef,
-                        ImsSmsImplBase.SEND_STATUS_ERROR,
+                        if (retryOnCellular) ImsSmsImplBase.SEND_STATUS_ERROR_FALLBACK else ImsSmsImplBase.SEND_STATUS_ERROR,
                         SmsManager.RESULT_ERROR_GENERIC_FAILURE,
                         RESULT_NO_NETWORK_ERROR
                     )
                 }
             )
         } catch(t: Throwable) {
-            android.util.Log.e(TAG, "Failed sending sms", t)
+            Rlog.e(TAG, "Failed sending sms", t)
+            onSendSmsResultError(token, messageRef, ImsSmsImplBase.SEND_STATUS_ERROR_FALLBACK,
+                SmsManager.RESULT_ERROR_GENERIC_FAILURE, RESULT_NO_NETWORK_ERROR)
         }
     }
     override fun acknowledgeSms(token: Int, messageRef: Int, result: Int) {
@@ -79,11 +76,13 @@ class PhhImsSms(val slotId: Int) : ImsSmsImplBase() {
 
         // open notification on error?
         val error = result != ImsSmsImplBase.DELIVER_STATUS_OK
-        sipHandler.sendSmsAck(token, messageRef, error)
+        sipHandler.sendSmsAck(token, error)
     }
     override fun acknowledgeSmsReport(token: Int, messageRef: Int, result: Int) {
         // called when android acks onSmsStatusReportReceived?
         Rlog.d(TAG, "$slotId acknowledgeSmsReport $token, $messageRef, $result")
+        // also when nobody asked for the report: the network would send it again
+        sipHandler.sendSmsAck(token, false)
     }
     override fun onReady() {
         // should not do anything before this is called

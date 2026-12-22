@@ -21,32 +21,9 @@ class PhhImsService : ImsService() {
         var instance: PhhImsService? = null
     }
 
-    val receiver: PhhImsBroadcastReceiver = PhhImsBroadcastReceiver()
-
     override fun onCreate() {
         Rlog.d(TAG, "onCreate")
-
-        val intentFilter = IntentFilter()
-        intentFilter.addAction(receiver.ALARM_PERIODIC_REGISTER)
-        this.registerReceiver(receiver, intentFilter)
-
-        this.armPeriodicRegisterAlarm()
     }
-    fun armPeriodicRegisterAlarm() {
-        val alarmManager = this.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(receiver.ALARM_PERIODIC_REGISTER)
-        val pendingIntent =
-            PendingIntent.getBroadcast(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-        // We want recurring 3000s but recurring alarms don't wake up from
-        // doze: alarm will re-arm itself.
-        alarmManager.setAndAllowWhileIdle(
-            AlarmManager.ELAPSED_REALTIME_WAKEUP,
-            SystemClock.elapsedRealtime() + 3_000_000,
-            pendingIntent
-        )
-        Rlog.d(TAG, "Alarm set")
-    }
-
     // XXX one per slot id...
     var mmTelFeature: PhhMmTelFeature? = null
     override fun createMmTelFeature(slotId: Int): MmTelFeature {

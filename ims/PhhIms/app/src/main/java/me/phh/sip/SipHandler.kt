@@ -20,6 +20,7 @@ import android.telephony.CellInfoNr
 import android.telephony.CellInfoWcdma
 import android.telephony.PhoneNumberUtils
 import android.telephony.Rlog
+import android.telephony.ServiceState
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
@@ -28,6 +29,8 @@ import kotlin.concurrent.thread
 import me.phh.ims.Rnnoise
 import java.io.*
 import java.net.*
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
@@ -36,7 +39,8 @@ import kotlin.concurrent.withLock
 private data class smsHeaders(
     val dest: String,
     val callId: String,
-    val cseq: String
+    val cseq: String,
+    val ref: Byte
 )
 
 class SipHandler(val ctxt: Context) {
@@ -141,7 +145,7 @@ class SipHandler(val ctxt: Context) {
         null
     private val smsLock = ReentrantLock()
     private var smsToken = 0
-    private val smsHeadersMap = mutableMapOf<Int, smsHeaders>()
+    private val smsHeadersMap = ConcurrentHashMap<Int, smsHeaders>()
 
     fun setRequestCallback(method: SipMethod, cb: (SipRequest) -> Int) {
         cbLock.withLock { requestCallbacks += (method to cb) }
@@ -164,7 +168,13 @@ class SipHandler(val ctxt: Context) {
             }
         Rlog.d(TAG, "RObject() message $msg")
         if (msg is SipResponse) {
-            return handleResponse(msg)
+            return try {
+                handleResponse(msg)
+            } catch (t: Throwable) {
+                // one odd answer must not cost us the connection
+                Rlog.w(TAG, "Could not handle an answer", t)
+                true
+            }
         }
         if (msg !is SipRequest) {
             // invalid message, stop trying
@@ -174,6 +184,9 @@ class SipHandler(val ctxt: Context) {
 
         // an ACK is never answered
         if (msg.method == SipMethod.ACK) return true
+
+        // stay awake until the framework has taken over
+        requestWakeLock.acquire(10_000)
 
         // UDP answers are collected in a buffer: later ones have to use the main connection
         requestWriter.set(if (writer is ByteArrayOutputStream) null else writer)
@@ -204,6 +217,8 @@ class SipHandler(val ctxt: Context) {
         return true
     }
 
+    private val requestWakeLock = ctxt.getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PhhIms:request").apply { setReferenceCounted(false) }
     private val requestWriter = ThreadLocal<OutputStream?>()
     // connection of the incoming INVITE: its later answers go there too (RFC 3261 18.2.2)
     @Volatile private var inviteWriter: OutputStream? = null
@@ -263,49 +278,85 @@ class SipHandler(val ctxt: Context) {
         }
     }
 
-    @Synchronized
-    private fun closeSession(): Int {
-        sessionId++
-        connectedInterface = null
-        imsReady = false
+    private val connectLock = Any()
+
+    private fun releaseConnection() {
         fun quietly(body: () -> Unit) { try { body() } catch (t: Throwable) { } }
         if (this::plainSocket.isInitialized) quietly { plainSocket.close() }
         if (this::socket.isInitialized) quietly { socket.close() }
-        if (this::serverSocket.isInitialized) quietly { serverSocket.serverSocket.close() }
-        if (this::serverSocketUdp.isInitialized) quietly { serverSocketUdp.socket.close() }
+        if (this::serverSocket.isInitialized) quietly { serverSocket.close() }
+        if (this::serverSocketUdp.isInitialized) quietly { serverSocketUdp.close() }
         if (this::ipsecSettings.isInitialized) {
             quietly { ipsecSettings.clientSpiC.close() }
             quietly { ipsecSettings.clientSpiS.close() }
             quietly { ipsecSettings.serverSpiC?.close() }
             quietly { ipsecSettings.serverSpiS?.close() }
         }
-        akaDigest = initialAkaDigest()
-        registerHeaders = initialRegisterHeaders()
-        commonHeaders = "".toSipHeadersMap()
+    }
+
+    @Synchronized
+    private fun closeSession(): Int {
+        sessionId++
+        connectedInterface = null
+        imsReady = false
+        releaseConnection()
         return sessionId
     }
 
+    private val sessionWakeLock = ctxt.getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PhhIms:session").apply { setReferenceCounted(false) }
+
     private fun startSession(initialDelayMs: Long) {
+        sessionWakeLock.acquire(120_000)
         val id = closeSession()
         thread {
-            var delay = initialDelayMs
-            var retry = 30_000L
-            while (true) {
-                Thread.sleep(delay)
-                if (id != sessionId) return@thread
-                val done = try {
+            val done = try {
+                Thread.sleep(initialDelayMs)
+                // one at a time: an older attempt first has to notice that it is obsolete
+                synchronized(connectLock) {
+                    if (id != sessionId) return@thread
+                    releaseConnection() // what an interrupted attempt left behind
+                    akaDigest = initialAkaDigest()
+                    registerHeaders = initialRegisterHeaders()
+                    commonHeaders = "".toSipHeadersMap()
                     connect(id)
-                } catch (t: Throwable) {
-                    Rlog.w(TAG, "SIP connection failed", t)
-                    false
                 }
-                if (done || id != sessionId) return@thread
-                imsFailureCallback?.invoke()
-                Rlog.d(TAG, "Not registered, next try in ${retry / 1000}s")
-                delay = retry
-                retry = minOf(retry * 2, 1_800_000L)
+            } catch (t: Throwable) {
+                Rlog.w(TAG, "SIP connection failed", t)
+                false
             }
+            if (id != sessionId) return@thread
+            if (done) {
+                registeredAt = SystemClock.elapsedRealtime()
+            } else {
+                pcscfAttempt++
+                releaseConnection()
+                imsFailureCallback?.invoke()
+                retryLater()
+            }
+            sessionWakeLock.release()
         }
+    }
+
+    /* Tried again with a growing delay, by alarm: threads do not run while the phone sleeps. */
+    @Volatile private var retryDelay = 10L
+    @Volatile private var registeredAt = 0L
+    private fun retryLater() {
+        if (registeredAt != 0L && SystemClock.elapsedRealtime() - registeredAt > 600_000) retryDelay = 10
+        registeredAt = 0
+        Rlog.d(TAG, "Not registered, next try in ${retryDelay}s")
+        scheduleRenewal(retryDelay)
+        retryDelay = minOf(retryDelay * 2, 1800L)
+    }
+
+    private fun callActive() = (outgoingActive || currentCall != null) && !callStopped.get()
+
+    /** The network the call runs over is gone, and the call with it. */
+    private fun dropCall() {
+        if (!callActive()) return
+        Rlog.w(TAG, "The network of the call is gone")
+        callStopped.set(true)
+        notifyCallEnded(ImsReasonInfo(ImsReasonInfo.CODE_NETWORK_DETACH, 0, ""))
     }
 
     /* The network drops the registration when it expires (2 hours at Free). Renew it in time with a
@@ -313,20 +364,17 @@ class SipHandler(val ctxt: Context) {
      * do not run while the phone sleeps. */
     private val renewAction = "me.phh.ims.RENEW_REGISTRATION"
     private val alarmManager = ctxt.getSystemService(AlarmManager::class.java)
-    private val renewWakeLock = ctxt.getSystemService(PowerManager::class.java)
-        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PhhIms:renew")
     @Volatile private var renewSession = -1
     init {
         ctxt.registerReceiver(object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (renewSession != sessionId) return
-                if (currentCall != null && !callStopped.get()) {
+                if (imsReady && callActive()) {
                     Rlog.d(TAG, "In a call, renewing the registration later")
                     scheduleRenewal(60)
                     return
                 }
                 Rlog.d(TAG, "Renewing the registration")
-                renewWakeLock.acquire(60_000)
                 startSession(0)
             }
         }, IntentFilter(renewAction), "android.permission.MODIFY_PHONE_STATE", myHandler)
@@ -353,8 +401,36 @@ class SipHandler(val ctxt: Context) {
         if (id != sessionId) return
         Rlog.w(TAG, "SIP connection lost, registering again")
         imsFailureCallback?.invoke()
-        startSession(10_000)
+        closeSession()
+        retryLater()
     }
+
+    /** Registration state (RFC 3680): the network may end the registration before it expires. */
+    private fun handleNotify(request: SipRequest, id: Int): Int {
+        val states = Regex("<(?:\\w+:)?registration\\s[^>]*?\\bstate=\"(\\w+)\"")
+            .findAll(request.body.toString(Charsets.UTF_8)).map { it.groupValues[1] }.toList()
+        Rlog.d(TAG, "Registration state from the network: $states")
+        if (states.isNotEmpty() && states.all { it == "terminated" }) safeThread {
+            Thread.sleep(1000) // answer first
+            onSessionBroken(id)
+        }
+        return 200
+    }
+
+    /* On LTE the modem of this phone does not tell the P-CSCF address, while the Wi-Fi calling tunnel
+     * does. Remember it per operator and try the same one on LTE. */
+    private val pcscfStore = ctxt.createDeviceProtectedStorageContext()
+        .getSharedPreferences("pcscf", Context.MODE_PRIVATE)
+    private fun rememberPcscfs(addresses: List<InetAddress>) {
+        val value = addresses.joinToString(",") { it.hostAddress }
+        if (pcscfStore.getString(mcc + mnc, null) != value)
+            pcscfStore.edit().putString(mcc + mnc, value).apply()
+    }
+    private fun rememberedPcscfs(): List<InetAddress> =
+        pcscfStore.getString(mcc + mnc, null)?.split(",")?.filter { it.isNotEmpty() }
+            ?.map { InetAddress.getByName(it) } ?: emptyList()
+    // moves on to the next address after a failure
+    @Volatile private var pcscfAttempt = 0
 
     @SuppressLint("MissingPermission")
     private fun accessNetworkInfo(): String {
@@ -375,7 +451,7 @@ class SipHandler(val ctxt: Context) {
         Rlog.d(TAG, "Got link properties $lp")
         val pcscfs = (lp!!.javaClass.getMethod("getPcscfServers").invoke(lp) as List<*>).sortedBy { if(it is Inet6Address) 0 else 1 }
         val pcscf = if (pcscfs.isNotEmpty()) {
-            pcscfs[0] as InetAddress
+            pcscfs[pcscfAttempt % pcscfs.size] as InetAddress
         } else {
             // The RIL reports no P-CSCF: try the SIM (ISIM), the telephony service, then DNS
             // on the IMS network
@@ -404,7 +480,10 @@ class SipHandler(val ctxt: Context) {
                     emptyList<InetAddress>()
                 }
             }
+            val remembered = rememberedPcscfs()
             val found = resolved.sortedBy { if(it is Inet6Address) 0 else 1 }.firstOrNull()
+                ?: remembered.getOrNull(pcscfAttempt % maxOf(1, remembered.size))
+                    ?.also { Rlog.d(TAG, "Using P-CSCF $it, known from Wi-Fi calling") }
             if (found == null) {
                 Rlog.w(TAG, "No P-CSCF found, aborting")
                 // tried again when the link properties change
@@ -416,7 +495,9 @@ class SipHandler(val ctxt: Context) {
             }
         }
 
-        localAddr = lp.linkAddresses.map { it.address }.sortedBy { if(it is Inet6Address) 0 else 1 }.first()
+        // same address family as the server
+        localAddr = lp.linkAddresses.map { it.address }.filter { !it.isLinkLocalAddress }
+            .sortedBy { if ((it is Inet6Address) == (pcscf is Inet6Address)) 0 else 1 }.first()
         pcscfAddr = pcscf
         connectedInterface = lp.interfaceName
 
@@ -443,6 +524,7 @@ class SipHandler(val ctxt: Context) {
         serverSocketUdp =
             SipConnectionUdpServer(network, pcscfAddr, plainSocket.gLocalAddr(), socket.gLocalPort() + 1)
 
+        if (id != sessionId) return true
         Rlog.d(TAG, "Src port is ${socket.gLocalPort()}, TCP server port is ${serverSocket.localPort}, UDP server port is ${serverSocketUdp.localPort}")
         updateCommonHeaders(plainSocket)
         register(plainSocket.gWriter())
@@ -566,6 +648,7 @@ class SipHandler(val ctxt: Context) {
 
         (socket as? SipConnectionTcp)?.socket?.soTimeout = 0
         if (id != sessionId) return true
+        if (isOverIwlan() && pcscfs.isNotEmpty()) rememberPcscfs(pcscfs.map { it as InetAddress })
 
         setResponseCallback(registerHeaders["call-id"]!![0], ::registerCallback)
         setRequestCallback(SipMethod.MESSAGE, ::handleSms)
@@ -575,6 +658,7 @@ class SipHandler(val ctxt: Context) {
         setRequestCallback(SipMethod.BYE, ::handleCancel)
         setRequestCallback(SipMethod.UPDATE, ::handleUpdate)
         setRequestCallback(SipMethod.REFER) { _ -> 501 }
+        setRequestCallback(SipMethod.NOTIFY) { handleNotify(it, id) }
         handleResponse(regReply)
 
         // two ways we'll get incoming messages:
@@ -658,6 +742,7 @@ class SipHandler(val ctxt: Context) {
                 override fun onLost(network: Network) {
                     Rlog.d(TAG, "IMS network lost")
                     if (this@SipHandler::network.isInitialized && network == this@SipHandler.network) {
+                        dropCall()
                         closeSession()
                         imsFailureCallback?.invoke()
                     }
@@ -691,6 +776,9 @@ class SipHandler(val ctxt: Context) {
                         startSession(0)
                     } else if (previous != null && previous != linkProperties.interfaceName) {
                         Rlog.d(TAG, "IMS network moved from $previous to ${linkProperties.interfaceName}")
+                        dropCall()
+                        retryDelay = 10
+                        pcscfAttempt = 0
                         startSession(1000)
                     }
                 }
@@ -698,6 +786,8 @@ class SipHandler(val ctxt: Context) {
                 override fun onAvailable(_network: Network) {
                     Rlog.d(TAG, "Got IMS network.")
                     network = _network
+                    retryDelay = 10
+                    pcscfAttempt = 0
                     startSession(4000)
                 }
             }
@@ -829,8 +919,9 @@ class SipHandler(val ctxt: Context) {
             )
 
         val expiry = grantedExpiry(response)
-        // 3GPP TS 24.229: 10 minutes before the end, or halfway when it is short
-        val renewIn = maxOf(60L, if (expiry > 1200) expiry - 600 else expiry / 2)
+        // Halfway, or 40 minutes before the end: the renewal waits for a call to end, and a long call
+        // must not outlive the registration
+        val renewIn = maxOf(60L, if (expiry > 4800) expiry - 2400 else expiry / 2)
         Rlog.d(TAG, "Registered for ${expiry}s, renewing in ${renewIn}s")
         scheduleRenewal(renewIn)
 
@@ -1034,6 +1125,7 @@ class SipHandler(val ctxt: Context) {
         callStarted.set(false)
         mediaStarted.set(false)
         ringingSent.set(false)
+        tones.clear()
         inviteWriter = null
         currentCall?.rtpSocket?.close()
         outgoingActive = outgoing
@@ -1066,12 +1158,12 @@ class SipHandler(val ctxt: Context) {
     fun handleCancel(request: SipRequest): Int {
         val call = currentCall
         val callId = request.headers["call-id"]?.get(0)
-        if (call != null && call.callHeaders["call-id"]?.get(0) != callId) return 481
+        if (call == null || call.callHeaders["call-id"]?.get(0) != callId) return 481
         val answered = callStarted.get()
-        callStopped.set(true)
+        if (callStopped.getAndSet(true)) return 200
         Rlog.d(TAG, "Cancelled call $callId")
 
-        if (request.method == SipMethod.CANCEL && call != null && !call.outgoing && !answered) {
+        if (request.method == SipMethod.CANCEL && !call.outgoing && !answered) {
             safeThread {
                 respond(SipResponse(
                     statusCode = 487,
@@ -1097,8 +1189,40 @@ class SipHandler(val ctxt: Context) {
         val hasEarlyMedia: Boolean,
         val sdpVersion: Int = 3,
         val sessionExpires: String? = null,
-        val ringReliably: Boolean = false
+        val ringReliably: Boolean = false,
+        // our SDP went out in a reliable 183: the 200 OK then has none (RFC 6337)
+        val sdpDelivered: Boolean = false
     )
+
+    /* Keypad tones (RFC 4733), sent by the audio thread in place of the voice */
+    private class Tone(val event: Int, @Volatile var stop: Boolean) {
+        var start = 0
+        var frames = 0
+        var ends = 0
+    }
+    private val tones = ConcurrentLinkedQueue<Tone>()
+
+    fun startTone(c: Char, single: Boolean) {
+        val event = "0123456789*#ABCD".indexOf(c.toUpperCase())
+        if (event >= 0) tones.add(Tone(event, single))
+    }
+    fun stopTone() { tones.forEach { it.stop = true } }
+
+    /** Marker/payload type byte and payload of the tone to send now, or null for voice. */
+    private fun nextTonePacket(timestamp: Int): Triple<Int, Int, List<Int>>? {
+        val tone = tones.peek() ?: return null
+        val track = currentCall?.dtmfTrack ?: -1
+        if (track < 0) { tones.clear(); return null }
+        val first = tone.frames == 0
+        if (first) tone.start = timestamp
+        // at least 100 ms, at most 8 s; the last packet is sent three times
+        val ending = (tone.stop && tone.frames >= 5) || tone.frames >= 400
+        if (ending) tone.ends++ else tone.frames++
+        if (tone.ends >= 3) tones.poll()
+        val duration = tone.frames * 160
+        return Triple((if (first) 0x80 else 0) or track, tone.start,
+            listOf(tone.event, (if (ending) 0x80 else 0) or 10, duration shr 8, duration and 0xff))
+    }
 
 
     @SuppressLint("MissingPermission")
@@ -1197,6 +1321,19 @@ class SipHandler(val ctxt: Context) {
                         )
                         firstPacket = false
 
+                        val tone = nextTonePacket(timestamp)
+                        if (tone != null) {
+                            val (type, start, payload) = tone
+                            val packet = (listOf(0x80, type, (sequenceNumber shr 8), (sequenceNumber and 0xff),
+                                (start shr 24), (start shr 16) and 0xff, (start shr 8) and 0xff, start and 0xff,
+                                0x03, 0x00, 0xd2, 0x00) + payload).map { it.toByte() }.toByteArray()
+                            call.rtpSocket.send(DatagramPacket(packet, packet.size,
+                                (currentCall ?: call).rtpRemoteAddr, (currentCall ?: call).rtpRemotePort))
+                            sequenceNumber++
+                            bufPos += frameSize
+                            continue
+                        }
+
                         val ft = (encoderData[bufPos + 0].toUInt().toInt() shr 3) and 0xf
                         val cmr = 7 // we want to announce we want the 12.2kbps profile
                         val f = 0
@@ -1240,12 +1377,13 @@ class SipHandler(val ctxt: Context) {
             val timer = call.sessionExpires?.let {
                 mapOf("session-expires" to listOf("$it;refresher=uac"), "require" to listOf("timer"))
             } ?: emptyMap()
-            // The SDP was already agreed on in the reliable 183, if there was one; repeating it is harmless
+            if (callStopped.get()) return@safeThread
             respond(SipResponse(
                 statusCode = 200,
                 statusString = "OK",
-                headersParam = call.callHeaders + timer + ("content-type" to listOf("application/sdp")),
-                body = call.sdp))
+                headersParam = call.callHeaders + timer +
+                    (if (call.sdpDelivered) emptyMap() else mapOf("content-type" to listOf("application/sdp"))),
+                body = if (call.sdpDelivered) ByteArray(0) else call.sdp))
 
             callStarted.set(true)
         }
@@ -1275,12 +1413,13 @@ class SipHandler(val ctxt: Context) {
     fun rejectCall() {
         safeThread {
             val call = currentCall!!
+            // the caller may have given up just before
+            if (callStopped.getAndSet(true)) return@safeThread
             respond(SipResponse(
                 statusCode = 486,
                 statusString = "Busy Here",
                 headersParam = call.callHeaders - "contact"))
 
-            callStopped.set(true)
             onCancelledCall?.invoke(Object(), "", emptyMap())
         }
     }
@@ -1289,6 +1428,7 @@ class SipHandler(val ctxt: Context) {
         val call = currentCall
         val invite = outgoingInvite
         val answered = callStarted.get()
+        if (call != null && !call.outgoing && !answered && !callStopped.get()) return rejectCall()
         val alreadyStopped = callStopped.getAndSet(true)
         val outgoing = outgoingActive
         outgoingActive = false // the call session ended it itself
@@ -1319,7 +1459,44 @@ class SipHandler(val ctxt: Context) {
                         ("cseq" to listOf(invite.headers["cseq"]!![0].substringBefore(' ') + " CANCEL"))))
             }
         }
-        if (!outgoing) onCancelledCall?.invoke(Object(), "", emptyMap())
+        if (!outgoing && !alreadyStopped) onCancelledCall?.invoke(Object(), "", emptyMap())
+    }
+
+    /** Keeps an answered call alive when the network leaves that to us (RFC 4028). */
+    private fun refreshCall(invite: SipRequest, everySeconds: Long) {
+        myHandler.postDelayed({
+            val call = currentCall
+            if (outgoingInvite === invite && call != null && callActive()) {
+                safeThread {
+                    send(SipRequest(
+                        SipMethod.UPDATE,
+                        remoteTarget ?: invite.destination,
+                        call.callHeaders + mapOf(
+                            "require" to listOf("sec-agree"),
+                            "session-expires" to listOf("${everySeconds * 2};refresher=uac")) +
+                            (dialogRoute?.let { mapOf("route" to it) } ?: emptyMap())))
+                }
+                refreshCall(invite, everySeconds)
+            }
+        }, everySeconds * 1000)
+    }
+
+    /** Ends an outgoing call that did not work out over IMS; the normal network gets a try if there is one. */
+    private fun outgoingFailed(status: Int, text: String) {
+        callStopped.set(true)
+        val cellular = try {
+            telephonyManager.serviceState?.state == ServiceState.STATE_IN_SERVICE
+        } catch (t: Throwable) { false }
+        val code = when (status) {
+            486, 600 -> ImsReasonInfo.CODE_SIP_BUSY
+            404 -> ImsReasonInfo.CODE_SIP_NOT_FOUND
+            // no answer at all, or the network refuses the service and not this one call
+            0, 380, 403, 488, 500, 501, 503, 504 ->
+                if (cellular) ImsReasonInfo.CODE_LOCAL_CALL_CS_RETRY_REQUIRED else ImsReasonInfo.CODE_NETWORK_REJECT
+            else -> ImsReasonInfo.CODE_NETWORK_REJECT
+        }
+        Rlog.d(TAG, "Outgoing call failed: $status $text, code $code")
+        if (outgoingActive) notifyCallEnded(ImsReasonInfo(code, status, text))
     }
 
     /*
@@ -1347,12 +1524,22 @@ class SipHandler(val ctxt: Context) {
      */
 
     var respInFlight: SipResponse? = null
-    fun call(phoneNumber: String) {
+    fun call(phoneNumber: String, hideNumber: Boolean) {
         resetCall(outgoing = true)
-        safeThread {
+        thread {
+            try {
+                startCall(phoneNumber, hideNumber)
+            } catch (t: Throwable) {
+                Rlog.w(TAG, "Could not start the call", t)
+                outgoingFailed(0, "Not connected")
+            }
+        }
+    }
+
+    private fun startCall(phoneNumber: String, hideNumber: Boolean) {
+        run {
 
             val rtpSocket = DatagramSocket(0, localAddr)
-            val fakeRtcpSocket = DatagramSocket(0, localAddr) //useless but annoying ImsMediaManager
             network.bindSocket(rtpSocket)
             //rtpSocket.connect(rtpRemoteAddr, rtpRemotePort.toInt())
 
@@ -1421,7 +1608,11 @@ a=sendrecv
                     Accept-Contact: *;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel"
                     P-Preferred-Service: urn:urn-7:3gpp-service.ims.icsi.mmtel
                     Contact: $contactTel
-                    """.toSipHeadersMap() + generateCallId() - "p-asserted-identity"
+                    """.toSipHeadersMap() + generateCallId() - "p-asserted-identity" +
+                    // #31#: the network still knows who we are from P-Preferred-Identity
+                    (if (hideNumber) mapOf(
+                        "from" to listOf("\"Anonymous\" <sip:anonymous@anonymous.invalid>"),
+                        "privacy" to listOf("id")) else emptyMap())
             // P-Preferred-Service: urn:urn-7:3gpp-service.ims.icsi.mmtel
             // Accept-Contact: *;+g.3gpp.icsi-ref="urn%3Aurn-7%3A3gpp-service.ims.icsi.mmtel"
             val msg =
@@ -1432,9 +1623,13 @@ a=sendrecv
                     sdp
                 )
             outgoingInvite = msg
+            val gotAnswer = AtomicBoolean(false)
             setResponseCallback(msg.headers["call-id"]!![0]) { r: SipResponse ->
+                gotAnswer.set(true)
                 var resp = r
                 var cseq = resp.headers["cseq"]!![0]
+                // late answers for this call must not touch the next one
+                val current = outgoingInvite === msg
 
                 var rseqHandled = false
                 // If we stopped our process to PRACK a response, start again processing it
@@ -1449,10 +1644,12 @@ a=sendrecv
                 if (cseq.contains("BYE")) return@setResponseCallback true
                 if (cseq.contains("CANCEL")) return@setResponseCallback false // the INVITE still gets its 487
 
-                resp.headers["contact"]?.getOrNull(0)?.let {
+                if (!current && !(cseq.contains("INVITE") && resp.statusCode >= 200)) return@setResponseCallback false
+
+                if (current) resp.headers["contact"]?.getOrNull(0)?.let {
                     if (it.contains("<sip:")) remoteTarget = extractDestinationFromContact(it)
                 }
-                recordedRoute(resp.headers)?.let { dialogRoute = it.reversed() }
+                if (current) recordedRoute(resp.headers)?.let { dialogRoute = it.reversed() }
 
                 if (cseq.contains("INVITE") && (resp.statusCode == 200 || resp.statusCode == 202)) {
                     // TODO Send UI that call started
@@ -1462,18 +1659,36 @@ a=sendrecv
                     val cseq = cseqLine.split(" ")[0].toInt()
                     val newTo = resp.headers["to"]!![0]
                     val newFrom = resp.headers["from"]!![0]
+                    val target = resp.headers["contact"]?.getOrNull(0)?.takeIf { it.contains("<sip:") }
+                        ?.let { extractDestinationFromContact(it) } ?: remoteTarget ?: to
+                    val route = recordedRoute(resp.headers)?.reversed() ?: dialogRoute
                     val msg2 =
                         SipRequest(
                             SipMethod.ACK,
-                            remoteTarget ?: to,
+                            target,
                             myHeaders - "content-type" + """
                                 CSeq: $cseq ACK
                                 To: $newTo
                                 From: $newFrom
                                 """.toSipHeadersMap() +
-                                (dialogRoute?.let { mapOf("route" to it) } ?: emptyMap())
+                                (route?.let { mapOf("route" to it) } ?: emptyMap())
                         )
                     synchronized(socket.gWriter()) { socket.gWriter().write(msg2.toByteArray()) }
+                    if (!current || (callStopped.get() && !callStarted.get())) {
+                        // answered just as we hung up
+                        send(SipRequest(
+                            SipMethod.BYE,
+                            target,
+                            commonHeaders + mapOf("from" to listOf(newFrom), "to" to listOf(newTo),
+                                "call-id" to resp.headers["call-id"]!!,
+                                "require" to listOf("sec-agree"), "proxy-require" to listOf("sec-agree")) +
+                                (route?.let { mapOf("route" to it) } ?: emptyMap())))
+                        return@setResponseCallback false
+                    }
+                    resp.headers["session-expires"]?.getOrNull(0)?.takeIf { it.contains("refresher=uac") }
+                        ?.substringBefore(';')?.trim()?.toLongOrNull()?.let {
+                            if (!callStarted.get()) refreshCall(msg, maxOf(45L, it / 2))
+                        }
                     if (!callStarted.getAndSet(true)) onOutgoingStarted?.invoke()
                     Rlog.d(TAG, "Invite got SUCCESS")
                 } else {
@@ -1497,13 +1712,7 @@ a=sendrecv
                                 msg.headers.filter { (k, _) -> k in listOf("via", "from", "call-id", "route", "security-verify") } +
                                     mapOf("to" to resp.headers["to"]!!, "cseq" to listOf(cseq.substringBefore(' ') + " ACK"))))
                         }
-                        callStopped.set(true)
-                        val code = when (resp.statusCode) {
-                            486, 600 -> ImsReasonInfo.CODE_SIP_BUSY
-                            404 -> ImsReasonInfo.CODE_SIP_NOT_FOUND
-                            else -> ImsReasonInfo.CODE_NETWORK_REJECT
-                        }
-                        if (outgoingActive) notifyCallEnded(ImsReasonInfo(code, resp.statusCode, resp.statusString))
+                        if (current) outgoingFailed(resp.statusCode, resp.statusString)
                         // The whole call failed, so drop that call-id
                         return@setResponseCallback true
                     }
@@ -1637,8 +1846,15 @@ a=sendrecv
                     }*/
                 false // Return true when we want to stop receiving messages for that call
             }
-            Rlog.d(TAG, "Sending $msg")
-            synchronized(socket.gWriter()) { socket.gWriter().write(msg.toByteArray()) }
+            val session = sessionId
+            send(msg)
+            // even a busy network answers with 100 Trying at once: no answer means a dead connection
+            myHandler.postDelayed({
+                if (!gotAnswer.get() && outgoingInvite === msg && callActive()) {
+                    outgoingFailed(0, "No answer from the network")
+                    onSessionBroken(session)
+                }
+            }, 15_000)
         }
     }
 
@@ -1738,13 +1954,7 @@ a=sendrecv
     private fun hasOption(request: SipRequest, header: String, option: String) =
         request.headers[header]?.any { it.split(",").any { o -> o.trim() == option } } == true
 
-    private val callWakeLock = ctxt.getSystemService(PowerManager::class.java)
-        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PhhIms:incoming").apply { setReferenceCounted(false) }
-
     fun handleCall(request: SipRequest): Int {
-        // stay awake until the phone app rings
-        callWakeLock.acquire(10_000)
-
         val callId = request.headers["call-id"]!![0]
         val active = currentCall?.takeIf { !callStopped.get() }
         if (active != null && active.callHeaders["call-id"]?.get(0) == callId) return answerInDialog(request)
@@ -1815,7 +2025,8 @@ a=sendrecv
             hasEarlyMedia = false,
             sdpVersion = 2,
             sessionExpires = sessionExpires,
-            ringReliably = hasOption(request, "require", "100rel")
+            ringReliably = hasOption(request, "require", "100rel"),
+            sdpDelivered = qos.isNotEmpty()
         )
         val call = newCall.copy(sdp = localSdp(newCall, qos))
         currentCall = call
@@ -1868,47 +2079,50 @@ a=sendrecv
                 }
 
                 val token = smsLock.withLock { smsToken++ }
-                val dest =
-                    request.headers["from"]!![0]
-                        .getParams()
-                        .component1()
-                        .trimStart('<')
-                        .trimEnd('>')
+                // the acknowledgement goes to the SMS gateway (TS 24.341)
+                val sender = (request.headers["p-asserted-identity"] ?: request.headers["from"]!!)[0]
+                val dest = Regex("<([^>]+)>").find(sender)?.groupValues?.get(1) ?: sender.substringBefore(';').trim()
                 val callId = request.headers["call-id"]!![0]
                 val cseq = request.headers["cseq"]!![0]
-                smsHeadersMap[token] = smsHeaders(dest, callId, cseq)
+                smsHeadersMap[token] = smsHeaders(dest, callId, cseq, sms.ref)
                 try {
-                    receivedCb(token, "3gpp", sms.pdu!!)
+                    // message type 2: delivery report of a message we sent
+                    val pdu = sms.pdu!!
+                    if ((pdu[1 + pdu[0]].toInt() and 3) == 2) onSmsStatusReportReceived?.invoke(token, "3gpp", pdu)
+                    else receivedCb(token, "3gpp", pdu)
                 } catch(t: Throwable) {
                     Rlog.d(TAG, "Failed sending SMS to framework", t);
                 }
             }
-            SmsType.RP_ACK_FROM_NETWORK -> {
-                try {
-                    onSmsStatusReportReceived?.invoke(sms.ref.toInt(), "3gpp", ByteArray(2))
-                } catch(t: Throwable) {
-                    Rlog.d(TAG, "Failed sending SMS ACK to framework", t)
-                }
-            }
+            SmsType.RP_ACK_FROM_NETWORK -> sentSms.remove(sms.ref)?.invoke(true)
             SmsType.RP_ERROR_FROM_NETWORK -> {
                 Rlog.d(TAG, "SMS error from network")
+                sentSms.remove(sms.ref)?.invoke(false)
             }
             else -> return 500
         }
         return 200
     }
 
+    // sent messages the SMS centre has not confirmed yet, by reference
+    private val sentSms = ConcurrentHashMap<Byte, (Boolean) -> Unit>()
+    private var smsRef = SystemClock.elapsedRealtime().toInt() and 0xff
+
+    /** The framework gives the SMS centre as hex: length, type, digits in BCD. */
+    private fun decodeSmsc(hex: String?): String? = try {
+        val bytes = hex!!.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        PhoneNumberUtils.calledPartyBCDToString(bytes, 1, bytes[0].toInt(),
+            PhoneNumberUtils.BCD_EXTENDED_TYPE_CALLED_PARTY)?.filter { it.isDigit() }?.takeIf { it.isNotEmpty() }
+    } catch (t: Throwable) { null }
+
+    /** successCb gets the message reference that a later delivery report will carry. */
     fun sendSms(
         smsSmsc: String?,
         pdu: ByteArray,
-        ref: Int,
-        successCb: (() -> Unit),
-        failCb: (() -> Unit)
+        successCb: ((Int) -> Unit),
+        failCb: ((retryOnCellular: Boolean) -> Unit)
     ) {
-        val decodableSmsc = try {
-            PhoneNumberUtils.numberToCalledPartyBCD(smsSmsc, PhoneNumberUtils.BCD_EXTENDED_TYPE_CALLED_PARTY); true
-        } catch (t:Throwable) { false }
-
+        val frameworkSmsc = decodeSmsc(smsSmsc)
         val smsManager =
             SmsManager.getSmsManagerForSubscriptionId(subId)
         val smscIdentity = try {
@@ -1920,7 +2134,7 @@ a=sendrecv
         Rlog.d(TAG, "Got smscIdentity $smscIdentity")
         // make ref up?
         val smsc =
-            if (smsSmsc != null && decodableSmsc) smsSmsc
+            if (frameworkSmsc != null) frameworkSmsc
             else if (forceSmsc != null) forceSmsc
             else {
                 try {
@@ -1941,9 +2155,15 @@ a=sendrecv
                 }
             }
 
-        // smsc
-        val data = SipSmsEncodeSms(ref.toByte(), if(smsc == null) "" else "+$smsc", pdu)
-        Rlog.d(TAG, "sending sms ${data.toHex()} to smsc $smsc")
+        if (smsc == null) {
+            Rlog.w(TAG, "No SMS centre known")
+            failCb(true)
+            return
+        }
+        // our own reference, in the message too: the framework always uses 0
+        val ref = smsLock.withLock { smsRef = (smsRef + 1) and 0xff; smsRef }
+        if (pdu.size > 1) pdu[1] = ref.toByte()
+        val data = SipSmsEncodeSms(ref.toByte(), "+$smsc", pdu)
         val dest =
             if(smscIdentity != null)
                 "sip:$smscIdentity"
@@ -1954,13 +2174,12 @@ a=sendrecv
         val msg =
             SipRequest(
                 SipMethod.MESSAGE,
-                "sip:${smscIdentity ?: realm}",
+                dest,
                 commonHeaders +
                     """
                     From: <$mySip>
                     To: <$dest>
                     P-Preferred-Identity: <$mySip>
-                    P-Asserted-Identity: <$mySip>
                     Expires: 600000
                     Content-Type: application/vnd.3gpp.sms
                     Supported: sec-agree, path
@@ -1972,29 +2191,49 @@ a=sendrecv
                     """.toSipHeadersMap(),
                 data
             )
+        val done = AtomicBoolean(false)
+        val accepted = AtomicBoolean(false)
+        fun finish(ok: Boolean, retryOnCellular: Boolean) {
+            if (done.getAndSet(true)) return
+            if (ok) successCb(ref) else failCb(retryOnCellular)
+        }
+        // the SMS centre confirms or refuses in a message of its own
+        val confirmed = { ok: Boolean -> finish(ok, true) }
+        sentSms[ref.toByte()] = confirmed
         setResponseCallback(
             msg.headers["call-id"]!![0],
             { resp: SipResponse ->
-                if (resp.statusCode == 200 || resp.statusCode == 202) {
-                    successCb()
-                } else {
-                    failCb()
+                if (resp.statusCode in 200..299) accepted.set(true)
+                else if (resp.statusCode >= 300) {
+                    sentSms.remove(ref.toByte(), confirmed)
+                    finish(false, true)
                 }
-                true
+                resp.statusCode >= 200
             }
         )
-        Rlog.d(TAG, "Sending $msg")
-        synchronized(socket.gWriter()) { socket.gWriter().write(msg.toByteArray()) }
+        myHandler.postDelayed({
+            sentSms.remove(ref.toByte(), confirmed)
+            // unknown when nothing came back: no automatic second try, it could arrive twice
+            finish(accepted.get(), false)
+        }, 30_000)
+        try {
+            send(msg)
+        } catch (t: Throwable) {
+            Rlog.w(TAG, "Could not send the SMS", t)
+            sentSms.remove(ref.toByte(), confirmed)
+            finish(false, true)
+        }
     }
 
-    fun sendSmsAck(token: Int, ref: Int, error: Boolean): Unit {
+    fun sendSmsAck(token: Int, error: Boolean): Unit {
         Rlog.d(TAG, "sending sms ack")
-        val body = SipSmsEncodeAck(ref.toByte())
         val headers = smsHeadersMap.remove(token)
         if (headers == null) {
             // XXX return error?
             return
         }
+        // the reference of the message being acknowledged, or the network sends it again
+        val body = SipSmsEncodeAck(headers.ref)
         // do not send ack on error
         // Should we send an error report?
         if (error) {
@@ -2020,7 +2259,6 @@ a=sendrecv
             )
         // ignore response
         setResponseCallback(msg.headers["call-id"]!![0], { true })
-        Rlog.d(TAG, "Sending $msg")
-        synchronized(socket.gWriter()) { socket.gWriter().write(msg.toByteArray()) }
+        safeThread { send(msg) }
     }
 }

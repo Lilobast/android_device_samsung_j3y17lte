@@ -2,11 +2,18 @@
 package me.phh.sip
 
 import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.*
 import android.net.*
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PowerManager
+import android.os.SystemClock
 import android.telephony.CellInfoGsm
 import android.telephony.CellInfoLte
 import android.telephony.CellInfoNr
@@ -273,6 +280,47 @@ class SipHandler(val ctxt: Context) {
             }
         }
     }
+
+    /* The network drops the registration when it expires (2 hours at Free). Renew it in time with a
+     * new session: the same +sip.instance replaces the old binding. Uses a wakeup alarm, as threads
+     * do not run while the phone sleeps. */
+    private val renewAction = "me.phh.ims.RENEW_REGISTRATION"
+    private val alarmManager = ctxt.getSystemService(AlarmManager::class.java)
+    private val renewWakeLock = ctxt.getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PhhIms:renew")
+    @Volatile private var renewSession = -1
+    init {
+        ctxt.registerReceiver(object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (renewSession != sessionId) return
+                if (currentCall != null && !callStopped.get()) {
+                    Rlog.d(TAG, "In a call, renewing the registration later")
+                    scheduleRenewal(60)
+                    return
+                }
+                Rlog.d(TAG, "Renewing the registration")
+                renewWakeLock.acquire(60_000)
+                startSession(0)
+            }
+        }, IntentFilter(renewAction), "android.permission.MODIFY_PHONE_STATE", myHandler)
+    }
+
+    private fun scheduleRenewal(seconds: Long) {
+        renewSession = sessionId
+        val intent = PendingIntent.getBroadcast(ctxt, 0,
+            Intent(renewAction).setPackage(ctxt.packageName),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        alarmManager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            SystemClock.elapsedRealtime() + seconds * 1000, intent)
+    }
+
+    /** Lifetime granted in a REGISTER answer, in seconds. */
+    private fun grantedExpiry(response: SipResponse): Long =
+        response.headers["contact"]
+            ?.firstOrNull { it.contains("]:${serverSocket.localPort}") || it.contains(":${serverSocket.localPort};") }
+            ?.let { Regex(";expires=\"?([0-9]+)").find(it)?.groupValues?.get(1)?.toLongOrNull() }
+            ?: response.headers["expires"]?.getOrNull(0)?.trim()?.toLongOrNull()
+            ?: 3600L
 
     private fun onSessionBroken(id: Int) {
         if (id != sessionId) return
@@ -749,6 +797,12 @@ class SipHandler(val ctxt: Context) {
                 "from" to listOf("<$mySip>"),
                 "to" to listOf("<$mySip>")
             )
+
+        val expiry = grantedExpiry(response)
+        // 3GPP TS 24.229: 10 minutes before the end, or halfway when it is short
+        val renewIn = maxOf(60L, if (expiry > 1200) expiry - 600 else expiry / 2)
+        Rlog.d(TAG, "Registered for ${expiry}s, renewing in ${renewIn}s")
+        scheduleRenewal(renewIn)
 
         subscribe()
         // always keep callback

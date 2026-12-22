@@ -585,13 +585,6 @@ on property:ro.debuggable=1
     write /sys/module/kgdboc/parameters/kgdboc ttyFIQ1
     write /sys/module/fiq_debugger/parameters/kgdb_enable 1
 
-service prepare_param /system/bin/prepare_param.sh /dev/block/platform/13540000.dwmmc0/by-name/PARAM
-    class core
-    user root
-    group root
-    # seclabel u:r:prepare_param:s0  # TODO(sepolicy): domain not defined in our policy yet
-    oneshot
-
 # umount service
 service umount_service /system/bin/umount -D /preload
     disabled

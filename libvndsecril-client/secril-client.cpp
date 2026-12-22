@@ -25,6 +25,7 @@
 #include <android/log.h>
 #include <pthread.h>
 #include "secril-client.h"
+#include <sys/socket.h>
 #include <hardware_legacy/power.h> // For wakelock
 
 
@@ -1508,10 +1509,9 @@ error:
     pthread_mutex_unlock(&(client_prv->mutex_token));
     ClearReqHistory(client_prv, token);
 
-    if (ret == -EPIPE || ret == -EBADFD) {
-        close(client_prv->sock);
-        client_prv->sock = -1;
-        client_prv->b_connect = 0;
+    if (ret < 0 && client_prv->sock >= 0) {
+        // wakes the reader thread, which closes the socket and marks us as disconnected
+        shutdown(client_prv->sock, SHUT_RDWR);
     }
 
     pthread_mutex_unlock(&(client_prv->mutex_modem));
@@ -2017,16 +2017,17 @@ static int blockingWrite(int fd, const void *buffer, size_t len) {
     while (writeOffset < len) {
         do
         {
-            written = write(fd, toWrite + writeOffset, len - writeOffset);
+            // no SIGPIPE when RILD closed the connection: it would kill the whole audio service
+            written = send(fd, toWrite + writeOffset, len - writeOffset, MSG_NOSIGNAL);
         } while (written < 0 && errno == EINTR);
 
         if (written >= 0) {
             writeOffset += written;
         }
         else {
-            RLOGE ("RIL Response: unexpected error on write errno:%d", errno);
-            close(fd);
-            return -errno;
+            int err = errno;
+            RLOGE ("RIL Response: unexpected error on write errno:%d", err);
+            return -err;
         }
     }
 

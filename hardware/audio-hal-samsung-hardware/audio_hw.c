@@ -4268,7 +4268,8 @@ static int adev_set_mode(struct audio_hw_device *dev, audio_mode_t mode)
 #endif
         adev->mode = mode;
 
-        if ((mode == AUDIO_MODE_NORMAL) && adev->voice.in_call) {
+        /* also for AUDIO_MODE_IN_COMMUNICATION: IMS calls start in call mode for a moment */
+        if ((mode != AUDIO_MODE_IN_CALL) && adev->voice.in_call) {
             stop_voice_call(adev);
         }
     }

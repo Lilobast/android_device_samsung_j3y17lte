@@ -14,13 +14,14 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
 import android.os.SystemClock
+import android.telephony.AccessNetworkConstants
 import android.telephony.CellInfoGsm
 import android.telephony.CellInfoLte
 import android.telephony.CellInfoNr
 import android.telephony.CellInfoWcdma
+import android.telephony.NetworkRegistrationInfo
 import android.telephony.PhoneNumberUtils
 import android.telephony.Rlog
-import android.telephony.ServiceState
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
@@ -166,7 +167,7 @@ class SipHandler(val ctxt: Context) {
                 }
                 throw e
             }
-        Rlog.d(TAG, "RObject() message $msg")
+        Rlog.d(TAG, "RObject() message ${loggable(msg)}")
         if (msg is SipResponse) {
             return try {
                 handleResponse(msg)
@@ -329,10 +330,13 @@ class SipHandler(val ctxt: Context) {
             if (done) {
                 registeredAt = SystemClock.elapsedRealtime()
             } else {
-                pcscfAttempt++
-                releaseConnection()
+                synchronized(this) {
+                    if (id != sessionId) return@thread
+                    pcscfAttempt++
+                    releaseConnection()
+                    retryLater()
+                }
                 imsFailureCallback?.invoke()
-                retryLater()
             }
             sessionWakeLock.release()
         }
@@ -1120,14 +1124,19 @@ class SipHandler(val ctxt: Context) {
         callEncodeThread()
     }
 
+    @Volatile private var callSerial = 0
+    private fun callOver(serial: Int) = serial != callSerial || callStopped.get()
+    @Volatile private var lastRtpSocket: DatagramSocket? = null
+
     private fun resetCall(outgoing: Boolean) {
+        callSerial++
+        lastRtpSocket?.close()
         callStopped.set(false)
         callStarted.set(false)
         mediaStarted.set(false)
         ringingSent.set(false)
         tones.clear()
         inviteWriter = null
-        currentCall?.rtpSocket?.close()
         outgoingActive = outgoing
         outgoingInvite = null
         remoteTarget = null
@@ -1150,8 +1159,12 @@ class SipHandler(val ctxt: Context) {
             ?.filter { it.isNotEmpty() }
             ?.takeIf { it.isNotEmpty() }
 
+    /** Text messages are private: only their first line is logged. */
+    private fun loggable(msg: SipMessage?): String =
+        if (msg is SipRequest && msg.method == SipMethod.MESSAGE) msg.firstLine else msg.toString()
+
     private fun send(msg: SipMessage) {
-        Rlog.d(TAG, "Sending $msg")
+        Rlog.d(TAG, "Sending ${loggable(msg)}")
         synchronized(socket.gWriter()) { socket.gWriter().write(msg.toByteArray()) }
     }
 
@@ -1191,8 +1204,45 @@ class SipHandler(val ctxt: Context) {
         val sessionExpires: String? = null,
         val ringReliably: Boolean = false,
         // our SDP went out in a reliable 183: the 200 OK then has none (RFC 6337)
-        val sdpDelivered: Boolean = false
+        val sdpDelivered: Boolean = false,
+        // best AMR mode (0 to 7) both sides can do
+        val amrMode: Int = 7
     )
+
+    private val amrBits = intArrayOf(95, 103, 118, 134, 148, 159, 204, 244)
+    private val amrRates = intArrayOf(4750, 5150, 5900, 6700, 7400, 7950, 10200, 12200)
+
+    private fun bestAmrMode(sdp: List<String>, track: Int): Int =
+        sdp.firstOrNull { it.removePrefix("a=").startsWith("fmtp:$track ") }
+            ?.let { Regex("mode-set=([0-9, ]+)").find(it) }?.groupValues?.get(1)
+            ?.split(",")?.mapNotNull { it.trim().toIntOrNull() }?.filter { it in 0..7 }?.max() ?: 7
+
+    /** One encoder frame (a header byte, then the speech bits) as bandwidth-efficient payload (RFC 4867). */
+    private fun packAmr(data: ByteArray, pos: Int, mode: Int, cmr: Int): ByteArray {
+        val out = ByteArray((10 + amrBits[mode] + 7) / 8)
+        out[0] = ((cmr shl 4) or (mode shr 1)).toByte()
+        out[1] = (((mode and 1) shl 7) or 0x40).toByte()
+        for (i in 0 until (amrBits[mode] + 7) / 8) {
+            val b = data[pos + 1 + i].toInt() and 0xff
+            out[1 + i] = (out[1 + i].toInt() or (b shr 2)).toByte()
+            if (2 + i < out.size) out[2 + i] = ((b and 3) shl 6).toByte()
+        }
+        return out
+    }
+
+    private fun sendRtp(call: Call, sequence: Int, type: Int, timestamp: Int, payload: ByteArray) {
+        val header = intArrayOf(0x80, type, sequence shr 8, sequence,
+            timestamp shr 24, timestamp shr 16, timestamp shr 8, timestamp, 0x03, 0x00, 0xd2, 0x00)
+        val packet = ByteArray(12 + payload.size) { if (it < 12) header[it].toByte() else payload[it - 12] }
+        // the other side may have moved
+        val to = currentCall?.takeIf { it.rtpSocket === call.rtpSocket } ?: call
+        try {
+            call.rtpSocket.send(DatagramPacket(packet, packet.size, to.rtpRemoteAddr, to.rtpRemotePort))
+        } catch (e: IOException) {
+            // a short network problem must not end the voice for good
+            if (sequence % 250 == 0) Rlog.w(TAG, "Voice packet not sent: $e")
+        }
+    }
 
     /* Keypad tones (RFC 4733), sent by the audio thread in place of the voice */
     private class Tone(val event: Int, @Volatile var stop: Boolean) {
@@ -1228,144 +1278,95 @@ class SipHandler(val ctxt: Context) {
     @SuppressLint("MissingPermission")
     fun callEncodeThread() {
         val call = currentCall!!
+        val serial = callSerial
         safeThread {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
             var sequenceNumber = 0
+            var encoder: MediaCodec? = null
+            var audioRecord: AudioRecord? = null
+            try {
+                encoder = MediaCodec.createEncoderByType("audio/3gpp")
+                val mediaFormat = MediaFormat.createAudioFormat("audio/3gpp", 8000, 1)
+                mediaFormat.setInteger(MediaFormat.KEY_BIT_RATE, amrRates[call.amrMode])
+                encoder.configure(mediaFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                encoder.start()
 
-            val encoder = MediaCodec.createEncoderByType("audio/3gpp")
-            val mediaFormat = MediaFormat.createAudioFormat("audio/3gpp", 8000, 1)
-            mediaFormat.setInteger(MediaFormat.KEY_BIT_RATE, 12200)
-            encoder.configure(mediaFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            encoder.start()
+                // until the call is answered: "no data" frames
+                val nothing = byteArrayOf(((call.amrMode shl 4) or 7).toByte(), 0xc0.toByte())
+                while (!callStarted.get() && !callOver(serial)) {
+                    Thread.sleep(20)
+                    sendRtp(call, sequenceNumber, call.amrTrack, sequenceNumber * 160, nothing)
+                    sequenceNumber++
+                }
+                if (callOver(serial)) return@safeThread
 
-            while(!callStarted.get() && !callStopped.get()) {
-                val timestamp = sequenceNumber * 160
-                Thread.sleep(20)
-                val rtpHeader = listOf(
-                    // RTP
-                    0x80, //rtp version
-                    call.amrTrack, //payload type
-                    (sequenceNumber shr 8), (sequenceNumber and 0xff),
-                    (timestamp shr 24), ((timestamp shr 16) and 0xff), ((timestamp shr 8) and 0xff), (timestamp and 0xff),
-                    0x03, 0x00, 0xd2, 0x00 //SSRC
-                )
-                val amrNothing = listOf(0x77, 0xc0) // CMR = 12.2kbps, F=0, FT=15=No TX/No RX, Q=1
+                val rnnNoise = Rnnoise()
 
-                val buf = (rtpHeader + amrNothing).map { it.toUByte() }.toUByteArray().toByteArray()
+                // DANGER: Don't open the mic before the user acknowledged opening the call!
 
-                val dgramPacket =
-                    DatagramPacket(buf, buf.size, (currentCall ?: call).rtpRemoteAddr, (currentCall ?: call).rtpRemotePort)
-                call.rtpSocket.send(dgramPacket)
-                sequenceNumber++
-            }
+                val minBufferSize = AudioRecord.getMinBufferSize(8000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                audioRecord = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 8000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBufferSize)
+                audioRecord.startRecording()
 
-            if (callStopped.get()) {
-                encoder.stop()
-                encoder.release()
-                return@safeThread
-            }
-
-            val rnnNoise = Rnnoise()
-
-            // DANGER: Don't open the mic before the user acknowledged opening the call!
-
-            val minBufferSize = AudioRecord.getMinBufferSize(8000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val audioRecord = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 8000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBufferSize)
-
-            audioRecord.startRecording()
-
-            var firstPacket = true
-
-            val bufferSize = ((minBufferSize + (rnnNoise.getFrameSize() - 1 )) / rnnNoise.getFrameSize()).toInt() * rnnNoise.getFrameSize()
-            val buffer = ByteArray(bufferSize)
-            val bufferPostRnnoise = ByteArray(bufferSize)
-            while (true) {
-                if (callStopped.get()) break
-                val nRead = audioRecord.read(buffer,0, buffer.size)
-                if (nRead <= 0) continue
-                // Convert buffer from ByteArray to ShortArray
-                rnnNoise.processFrame(buffer, bufferPostRnnoise)
-
-                val inBufIdx = encoder.dequeueInputBuffer(20_000)
-                if (inBufIdx < 0) continue
-                val inBuf = encoder.getInputBuffer(inBufIdx)!!
-                inBuf.clear()
-                inBuf.put(bufferPostRnnoise, 0, nRead)
-
-                // Fake timestamp but it is not appearing in the output stream anyway
-                encoder.queueInputBuffer(inBufIdx, 0, nRead, System.nanoTime() / 1000, 0)
-
+                var firstPacket = true
+                val bufferSize = ((minBufferSize + (rnnNoise.getFrameSize() - 1 )) / rnnNoise.getFrameSize()).toInt() * rnnNoise.getFrameSize()
+                val buffer = ByteArray(bufferSize)
+                val bufferPostRnnoise = ByteArray(bufferSize)
                 val outBufInfo = MediaCodec.BufferInfo()
-                while (true) {
-                    val outBufIdx = encoder.dequeueOutputBuffer(outBufInfo, 0)
-                    if (outBufIdx == MediaCodec.INFO_TRY_AGAIN_LATER) break
-                    if (outBufIdx < 0) continue // format or buffers changed
-                    val outBuf = encoder.getOutputBuffer(outBufIdx)!!
+                while (!callOver(serial)) {
+                    val nRead = audioRecord.read(buffer, 0, buffer.size)
+                    if (nRead <= 0) {
+                        Thread.sleep(10) // the audio service may be restarting
+                        continue
+                    }
+                    rnnNoise.processFrame(buffer, bufferPostRnnoise)
 
-                    val encoderData = ByteArray(outBufInfo.size)
-                    outBuf.get(encoderData)
-                    encoder.releaseOutputBuffer(outBufIdx, false)
+                    val inBufIdx = encoder.dequeueInputBuffer(20_000)
+                    if (inBufIdx >= 0) {
+                        val inBuf = encoder.getInputBuffer(inBufIdx)!!
+                        inBuf.clear()
+                        inBuf.put(bufferPostRnnoise, 0, nRead)
+                        // Fake timestamp but it is not appearing in the output stream anyway
+                        encoder.queueInputBuffer(inBufIdx, 0, nRead, System.nanoTime() / 1000, 0)
+                    }
 
-                    var bufPos = 0
-                    while(bufPos < outBufInfo.size) {
-                        val frameSize = 32 // Read from encoderData[0]
+                    // also without room for input: only this makes room again
+                    while (true) {
+                        val outBufIdx = encoder.dequeueOutputBuffer(outBufInfo, 0)
+                        if (outBufIdx == MediaCodec.INFO_TRY_AGAIN_LATER) break
+                        if (outBufIdx < 0) continue // format or buffers changed
+                        val encoderData = ByteArray(outBufInfo.size)
+                        encoder.getOutputBuffer(outBufIdx)!!.get(encoderData)
+                        encoder.releaseOutputBuffer(outBufIdx, false)
 
-                        // Every 20ms, at 8kHz, we have 160 samples
-                        val timestamp = sequenceNumber * 160
-                        val rtpHeader = listOf(
-                            // RTP
-                            0x80, //rtp version
-                            ( if(firstPacket) 0x80 else 0 ) or call.amrTrack, //payload type
-                            (sequenceNumber shr 8), (sequenceNumber and 0xff),
-                            (timestamp shr 24), ((timestamp shr 16) and 0xff), ((timestamp shr 8) and 0xff), (timestamp and 0xff),
-                            0x03, 0x00, 0xd2, 0x00 //SSRC
-                        )
-                        firstPacket = false
-
-                        val tone = nextTonePacket(timestamp)
-                        if (tone != null) {
-                            val (type, start, payload) = tone
-                            val packet = (listOf(0x80, type, (sequenceNumber shr 8), (sequenceNumber and 0xff),
-                                (start shr 24), (start shr 16) and 0xff, (start shr 8) and 0xff, start and 0xff,
-                                0x03, 0x00, 0xd2, 0x00) + payload).map { it.toByte() }.toByteArray()
-                            call.rtpSocket.send(DatagramPacket(packet, packet.size,
-                                (currentCall ?: call).rtpRemoteAddr, (currentCall ?: call).rtpRemotePort))
+                        // each frame is 20 ms: 160 samples at 8 kHz
+                        var bufPos = 0
+                        while (bufPos < encoderData.size) {
+                            val mode = (encoderData[bufPos].toInt() shr 3) and 0xf
+                            if (mode > 7) break
+                            val frameSize = 1 + (amrBits[mode] + 7) / 8
+                            if (bufPos + frameSize > encoderData.size) break
+                            val timestamp = sequenceNumber * 160
+                            val tone = nextTonePacket(timestamp)
+                            if (tone != null) {
+                                val (type, start, payload) = tone
+                                sendRtp(call, sequenceNumber, type, start, payload.map { it.toByte() }.toByteArray())
+                            } else {
+                                sendRtp(call, sequenceNumber, (if (firstPacket) 0x80 else 0) or call.amrTrack, timestamp,
+                                    packAmr(encoderData, bufPos, mode, call.amrMode))
+                                firstPacket = false
+                            }
                             sequenceNumber++
                             bufPos += frameSize
-                            continue
                         }
-
-                        val ft = (encoderData[bufPos + 0].toUInt().toInt() shr 3) and 0xf
-                        val cmr = 7 // we want to announce we want the 12.2kbps profile
-                        val f = 0
-                        val q = 1
-                        val firstByte = (cmr shl 4) or (f shl 3) or (ft shr 1)
-                        val secondByte = ( (ft and 1) shl 7) or (q shl 6) or (encoderData[bufPos + 1].toUInt().toInt() shr 2)
-
-                        val nextBytes = (1 until (frameSize - 1)).map { i ->
-                            // Take 2 bits left, 6 bits right
-                            val left = (encoderData[bufPos + i].toUByte().toUInt().toInt() and 0x3) shl 6
-                            val right = (encoderData[bufPos + i + 1].toUByte().toUInt().toInt() shr 2) and 0x3f
-                            left or right
-                        }
-                        // Need to know the size in **bits** to know whether we include the lastByte or not
-                        // Anyway in mode = 7 = 12.2KHz, we don't.
-                        //val lastByte = (encoderData[bufPos + frameSize - 1].toUByte().toUInt().toInt() and 0x3) shl 6
-
-                        val buf = (rtpHeader + firstByte + secondByte + nextBytes /*+ lastByte*/).map { it.toUByte() }.toUByteArray().toByteArray()
-
-                        val dgramPacket =
-                            DatagramPacket(buf, buf.size, (currentCall ?: call).rtpRemoteAddr, (currentCall ?: call).rtpRemotePort)
-                        call.rtpSocket.send(dgramPacket)
-
-                        sequenceNumber++
-                        bufPos += frameSize
                     }
                 }
+            } finally {
+                // whatever happens, never keep the microphone
+                try { audioRecord?.release() } catch (t: Throwable) { }
+                try { encoder?.release() } catch (t: Throwable) { }
+                Rlog.d(TAG, "Call audio out: $sequenceNumber packets")
             }
-            audioRecord.stop()
-            audioRecord.release()
-            encoder.stop()
-            encoder.release()
         }
     }
 
@@ -1378,12 +1379,18 @@ class SipHandler(val ctxt: Context) {
                 mapOf("session-expires" to listOf("$it;refresher=uac"), "require" to listOf("timer"))
             } ?: emptyMap()
             if (callStopped.get()) return@safeThread
-            respond(SipResponse(
-                statusCode = 200,
-                statusString = "OK",
-                headersParam = call.callHeaders + timer +
-                    (if (call.sdpDelivered) emptyMap() else mapOf("content-type" to listOf("application/sdp"))),
-                body = if (call.sdpDelivered) ByteArray(0) else call.sdp))
+            try {
+                respond(SipResponse(
+                    statusCode = 200,
+                    statusString = "OK",
+                    headersParam = call.callHeaders + timer +
+                        (if (call.sdpDelivered) emptyMap() else mapOf("content-type" to listOf("application/sdp"))),
+                    body = if (call.sdpDelivered) ByteArray(0) else call.sdp))
+            } catch (t: Throwable) {
+                Rlog.w(TAG, "Could not answer the call", t)
+                dropCall()
+                return@safeThread
+            }
 
             callStarted.set(true)
         }
@@ -1485,7 +1492,8 @@ class SipHandler(val ctxt: Context) {
     private fun outgoingFailed(status: Int, text: String) {
         callStopped.set(true)
         val cellular = try {
-            telephonyManager.serviceState?.state == ServiceState.STATE_IN_SERVICE
+            telephonyManager.serviceState?.getNetworkRegistrationInfo(
+                NetworkRegistrationInfo.DOMAIN_CS, AccessNetworkConstants.TRANSPORT_TYPE_WWAN)?.isInService == true
         } catch (t: Throwable) { false }
         val code = when (status) {
             486, 600 -> ImsReasonInfo.CODE_SIP_BUSY
@@ -1541,6 +1549,7 @@ class SipHandler(val ctxt: Context) {
 
             val rtpSocket = DatagramSocket(0, localAddr)
             network.bindSocket(rtpSocket)
+            lastRtpSocket = rtpSocket
             //rtpSocket.connect(rtpRemoteAddr, rtpRemotePort.toInt())
 
             val amrTrack = 97
@@ -1724,7 +1733,7 @@ a=sendrecv
                     return@setResponseCallback false
                 }
 
-                val isSdp = resp.headers["content-type"]?.get(0) == "application/sdp"
+                val isSdp = isSdp(resp)
                 val isPrecondition = resp.headers["require"]?.find { it.contains("precondition") } != null
 
                 if (!isSdp) return@setResponseCallback false
@@ -1749,7 +1758,8 @@ a=sendrecv
                     rtpRemotePort = rtpRemotePort.toInt(),
                     rtpSocket = rtpSocket,
                     sdp = resp.body,
-                    hasEarlyMedia = resp.headers["p-early-media"]?.isNotEmpty() == true
+                    hasEarlyMedia = resp.headers["p-early-media"]?.isNotEmpty() == true,
+                    amrMode = bestAmrMode(respSdp, amrTrack)
                 )
 
                 // This isn't the answer to our INVITE, but to our later precondition UPDATE
@@ -1859,35 +1869,45 @@ a=sendrecv
     }
 
     fun callDecodeThread() {
+        val call = currentCall!!
+        val serial = callSerial
         // Receiving thread
         safeThread {
-            currentCall!!.rtpSocket.soTimeout = 500
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
+            call.rtpSocket.soTimeout = 500
             val minBufferSize = AudioTrack.getMinBufferSize(8000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val audioTrack = AudioTrack(AudioManager.STREAM_VOICE_CALL, 8000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, minBufferSize * 2, AudioTrack.MODE_STREAM)
-            audioTrack.play()
             var received = 0
             var decoded = 0
             var played = 0
-
+            var codec: MediaCodec? = null
+            try {
+            audioTrack.play()
             val decoder = MediaCodec.createDecoderByType("audio/3gpp")
+            codec = decoder
             val mediaFormat = MediaFormat.createAudioFormat("audio/3gpp", 8000, 1)
             decoder.configure(mediaFormat, null, null, 0)
             decoder.start()
 
             while(true) {
-                if(callStopped.get()) break
+                if(callOver(serial)) break
                 val dgramBuf = ByteArray(2048)
                 val dgram = DatagramPacket(dgramBuf, dgramBuf.size)
                 try {
-                    currentCall!!.rtpSocket.receive(dgram)
+                    call.rtpSocket.receive(dgram)
                 } catch (e: SocketTimeoutException) {
+                    continue
+                } catch (e: IOException) {
+                    if (callOver(serial)) break
+                    Rlog.w(TAG, "Voice packet not received: $e")
+                    Thread.sleep(20)
                     continue
                 }
                 if (dgram.length < 14) continue
 
                 // Check RTP payload type
                 val pt = dgramBuf[1].toUByte().toInt() and 0x7f
-                if (pt != currentCall!!.amrTrack) continue
+                if (pt != call.amrTrack) continue
                 received++
 
                 val ft = (((dgramBuf[12].toInt() and 7) shl 1) or ((dgramBuf[13].toInt() and 0x80) shr 7))
@@ -1932,11 +1952,11 @@ a=sendrecv
                     decoder.releaseOutputBuffer(outBufIndex, false)
                 }
             }
-            Rlog.d(TAG, "Call audio in: $received packets, $decoded decoded, $played samples played")
-            audioTrack.stop()
-            audioTrack.release()
-            decoder.stop()
-            decoder.release()
+            } finally {
+                Rlog.d(TAG, "Call audio in: $received packets, $decoded decoded, $played samples played")
+                try { audioTrack.release() } catch (t: Throwable) { }
+                try { codec?.release() } catch (t: Throwable) { }
+            }
         }
     }
 
@@ -1988,6 +2008,7 @@ a=sendrecv
 
         val rtpSocket = DatagramSocket(0, localAddr)
         network.bindSocket(rtpSocket)
+        lastRtpSocket = rtpSocket
 
         val reliable = hasOption(request, "supported", "100rel") || hasOption(request, "require", "100rel")
         val qos = if (reliable) qosAnswer(offer) else emptyList()
@@ -2026,10 +2047,12 @@ a=sendrecv
             sdpVersion = 2,
             sessionExpires = sessionExpires,
             ringReliably = hasOption(request, "require", "100rel"),
-            sdpDelivered = qos.isNotEmpty()
+            sdpDelivered = qos.isNotEmpty(),
+            amrMode = bestAmrMode(offer, amrTrack)
         )
         val call = newCall.copy(sdp = localSdp(newCall, qos))
         currentCall = call
+        val serial = callSerial
 
         // the network vouches for P-Asserted-Identity; it is missing when the caller hides the number
         val identity = request.headers["p-asserted-identity"]?.getOrNull(0) ?: request.headers["from"]!![0]
@@ -2040,7 +2063,7 @@ a=sendrecv
         safeThread {
             // Need to sleep a bit so that our 100 Trying is sent first
             Thread.sleep(200)
-            if (callStopped.get()) return@safeThread
+            if (callOver(serial)) return@safeThread
             startMedia()
 
             if (qos.isNotEmpty()) {
@@ -2055,10 +2078,11 @@ a=sendrecv
                         "content-type" to listOf("application/sdp")),
                     body = call.sdp))
                 waitPrack(mySeqCounter)
-                // the caller still has to get ready: it tells us with an UPDATE
-                if (qos.any { it == "a=curr:qos remote none" }) return@safeThread
+                // the caller still has to get ready and tells us with an UPDATE, which starts the ringing.
+                // It may skip that, as it is only mandatory when it asked for it: do not wait forever.
+                if (qos.any { it == "a=curr:qos remote none" }) Thread.sleep(4000)
             }
-            sendRinging(call)
+            if (serial == callSerial) sendRinging(call)
         }
         return 100
     }

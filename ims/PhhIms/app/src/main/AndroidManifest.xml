@@ -20,14 +20,6 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Ims">
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
         <service
             android:name="me.phh.ims.PhhImsService"
             android:exported="true"
@@ -42,7 +34,7 @@
                  applications and must reside in the /system/priv-app/ or /product/priv-app/
             folder to grant the appropriate permissions... -->
         <meta-data android:name="android.telephony.ims.MMTEL_FEATURE" android:value="true"/>
-        <meta-data android:name="android.telephony.ims.EMERGENCY_MMTEL_FEATURE" android:value="true"/>
+        <!-- no EMERGENCY_MMTEL_FEATURE: Android then sends emergency calls to the normal network -->
         <intent-filter>
             <action android:name="android.telephony.ims.ImsService" />
         </intent-filter>
@@ -51,6 +43,6 @@
       android:exported="false" />-->
       <!--android:enabled="true"-->
     </application>
-    <protected-broadcast android:name="me.phh.ims.ALARM_PERIODIC_REGISTER" />
+    <protected-broadcast android:name="me.phh.ims.RENEW_REGISTRATION" />
 
 </manifest>

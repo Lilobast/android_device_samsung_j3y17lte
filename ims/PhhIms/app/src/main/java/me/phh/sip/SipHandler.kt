@@ -184,7 +184,10 @@ class SipHandler(val ctxt: Context) {
         }
 
         // an ACK is never answered
-        if (msg.method == SipMethod.ACK) return true
+        if (msg.method == SipMethod.ACK) {
+            try { handleAck(msg) } catch (t: Throwable) { Rlog.w(TAG, "Could not handle ACK", t) }
+            return true
+        }
 
         // stay awake until the framework has taken over
         requestWakeLock.acquire(10_000)
@@ -1001,7 +1004,7 @@ class SipHandler(val ctxt: Context) {
     }
 
     /** Our side of the session, for every answer after the first one. */
-    private fun localSdp(call: Call, qos: List<String> = emptyList()): ByteArray {
+    private fun localSdp(call: Call, qos: List<String> = emptyList(), direction: String = "sendrecv"): ByteArray {
         val ip = call.rtpSocket.localAddress.let { if (it.isAnyLocalAddress) socket.gLocalAddr() else it }
         val ipType = if (ip is Inet6Address) "IP6" else "IP4"
         val tracks = listOf(call.amrTrack, call.dtmfTrack).filter { it >= 0 }.sorted()
@@ -1024,12 +1027,21 @@ class SipHandler(val ctxt: Context) {
         lines += "a=ptime:20"
         lines += "a=maxptime:240"
         lines += qos
-        lines += "a=sendrecv"
+        lines += "a=$direction"
         return (lines.joinToString("\r\n") + "\r\n").toByteArray()
     }
 
     private fun sdpLines(body: ByteArray) =
         body.toString(Charsets.UTF_8).split("[\r\n]+".toRegex()).filter { it.isNotEmpty() }
+
+    /** The other side holds the call with sendonly or inactive: the answer has to mirror that (RFC 3264). */
+    private fun answerDirection(offer: List<String>): String =
+        when (offer.lastOrNull { it in listOf("a=sendrecv", "a=sendonly", "a=recvonly", "a=inactive") }) {
+            "a=sendonly" -> "recvonly"
+            "a=recvonly" -> "sendonly"
+            "a=inactive" -> "inactive"
+            else -> "sendrecv"
+        }
 
     /** Preconditions as we answer them: we have nothing to reserve, so our side is always ready. */
     private fun qosAnswer(offer: List<String>): List<String> {
@@ -1064,7 +1076,9 @@ class SipHandler(val ctxt: Context) {
             val address = offer.firstOrNull { it.startsWith("c=") }?.split(" ")?.getOrNull(2)
             val port = offer.firstOrNull { it.startsWith("m=audio") }?.split(" ")?.getOrNull(1)?.toIntOrNull()
             call = call.copy(
-                rtpRemoteAddr = address?.let { InetAddress.getByName(it) } ?: call.rtpRemoteAddr,
+                // 0.0.0.0 is the old way to hold a call
+                rtpRemoteAddr = address?.let { InetAddress.getByName(it) }?.takeIf { !it.isAnyLocalAddress }
+                    ?: call.rtpRemoteAddr,
                 rtpRemotePort = port?.takeIf { it > 0 } ?: call.rtpRemotePort,
                 sdpVersion = call.sdpVersion + 1)
             currentCall = call
@@ -1086,7 +1100,7 @@ class SipHandler(val ctxt: Context) {
                     (if (withSdp) mapOf("content-type" to listOf("application/sdp")) else emptyMap()) +
                     (if (expires != null) mapOf("session-expires" to expires) else emptyMap()) +
                     (if (require.isNotEmpty()) mapOf("require" to listOf(require.joinToString(", "))) else emptyMap()),
-            body = if (withSdp) localSdp(call, qos) else ByteArray(0)
+            body = if (withSdp) localSdp(call, qos, answerDirection(offer)) else ByteArray(0)
         ), requestWriter.get())
 
         // the caller has its side ready now
@@ -1206,8 +1220,23 @@ class SipHandler(val ctxt: Context) {
         // our SDP went out in a reliable 183: the 200 OK then has none (RFC 6337)
         val sdpDelivered: Boolean = false,
         // best AMR mode (0 to 7) both sides can do
-        val amrMode: Int = 7
+        val amrMode: Int = 7,
+        // INVITE without SDP: ours goes out in the 200 OK, theirs comes back in the ACK
+        val offerInAck: Boolean = false
     )
+
+    private fun handleAck(request: SipRequest) {
+        val call = currentCall ?: return
+        if (!call.offerInAck || callStopped.get() || !isSdp(request) ||
+            call.callHeaders["call-id"]?.get(0) != request.headers["call-id"]?.get(0)) return
+        val answer = sdpLines(request.body)
+        currentCall = call.copy(
+            rtpRemoteAddr = InetAddress.getByName(answer.first { it.startsWith("c=") }.split(" ")[2]),
+            rtpRemotePort = answer.first { it.startsWith("m=audio") }.split(" ")[1].toInt(),
+            amrMode = bestAmrMode(answer, call.amrTrack),
+            offerInAck = false)
+        startMedia()
+    }
 
     private val amrBits = intArrayOf(95, 103, 118, 134, 148, 159, 204, 244)
     private val amrRates = intArrayOf(4750, 5150, 5900, 6700, 7400, 7950, 10200, 12200)
@@ -1980,9 +2009,13 @@ a=sendrecv
         if (active != null && active.callHeaders["call-id"]?.get(0) == callId) return answerInDialog(request)
         if (active != null || outgoingActive) return 486
 
-        // INVITEs without an offer are not supported
-        if (!isSdp(request)) return 488
-        val offer = sdpLines(request.body)
+        // without an offer the call is ours to describe
+        val noOffer = request.body.isEmpty()
+        if (!noOffer && !isSdp(request)) return 488
+        val offer = if (noOffer) listOf(
+            "c=IN IP6 ${localAddr.hostAddress}", "m=audio 9 RTP/AVP 97 100",
+            "a=rtpmap:97 AMR/8000/1", "a=fmtp:97 mode-change-capability=2;octet-align=0;max-red=0",
+            "a=rtpmap:100 telephone-event/8000") else sdpLines(request.body)
         val attributes = offer.filter { it.startsWith("a=") }.map { it.substring(2) }
         fun fmtp(track: Int) = attributes.firstOrNull { it.startsWith("fmtp:$track ") }
         fun tracks(codec: String) = attributes
@@ -2048,7 +2081,8 @@ a=sendrecv
             sessionExpires = sessionExpires,
             ringReliably = hasOption(request, "require", "100rel"),
             sdpDelivered = qos.isNotEmpty(),
-            amrMode = bestAmrMode(offer, amrTrack)
+            amrMode = bestAmrMode(offer, amrTrack),
+            offerInAck = noOffer
         )
         val call = newCall.copy(sdp = localSdp(newCall, qos))
         currentCall = call
@@ -2064,7 +2098,7 @@ a=sendrecv
             // Need to sleep a bit so that our 100 Trying is sent first
             Thread.sleep(200)
             if (callOver(serial)) return@safeThread
-            startMedia()
+            if (!noOffer) startMedia()
 
             if (qos.isNotEmpty()) {
                 val mySeqCounter = reliableSequenceCounter++

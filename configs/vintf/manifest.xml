@@ -227,6 +227,8 @@
             <instance>default</instance>
         </interface>
     </hal>
+    <!-- slot2 (and epdgd2/imsd2): second rild of the dual SIM J330F/G, as in the stock manifest. With the
+         manifest enforced, an undeclared slot2 cannot register. -->
     <!-- AOSP interfaces the stock rild / NFC service register as the parents of their Samsung
          extensions (telephony and NfcNci look these up) -->
     <hal format="hidl">
@@ -236,10 +238,12 @@
         <interface>
             <name>IRadio</name>
             <instance>slot1</instance>
+            <instance>slot2</instance>
         </interface>
         <interface>
             <name>ISap</name>
             <instance>slot1</instance>
+            <instance>slot2</instance>
         </interface>
     </hal>
     <!-- Samsung RIL / NFC / GNSS extension interfaces (registered by the stock services; declared so the
@@ -251,6 +255,7 @@
         <interface>
             <name>IRadio</name>
             <instance>slot1</instance>
+            <instance>slot2</instance>
         </interface>
     </hal>
     <hal format="hidl">
@@ -260,7 +265,9 @@
         <interface>
             <name>ISecChannel</name>
             <instance>epdgd</instance>
+            <instance>epdgd2</instance>
             <instance>imsd</instance>
+            <instance>imsd2</instance>
         </interface>
     </hal>
     <hal format="hidl">
@@ -279,6 +286,7 @@
         <interface>
             <name>ISecBridge</name>
             <instance>slot1</instance>
+            <instance>slot2</instance>
         </interface>
     </hal>
     <hal format="hidl">
@@ -288,6 +296,7 @@
         <interface>
             <name>IOemHook</name>
             <instance>slot1</instance>
+            <instance>slot2</instance>
         </interface>
     </hal>
 </manifest>

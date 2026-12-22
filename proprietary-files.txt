@@ -105,6 +105,8 @@ vendor/etc/wlan_vendor_rc
 vendor/firmware/fimc_is_lib.bin
 vendor/firmware/mfc_fw.bin
 vendor/firmware/mfc_ldfw.bin
+# Same firmware signed with the J330G key (J330GDXS3CUD1 vendor/firmware/mfc_ldfw.bin, renamed): the kernel loads it on a J330G
+vendor/firmware/mfc_ldfw_j330g.bin
 vendor/firmware/nfc/sec_s3nrn81_firmware.bin
 vendor/firmware/setfile_3l2.bin
 vendor/firmware/setfile_5e3.bin

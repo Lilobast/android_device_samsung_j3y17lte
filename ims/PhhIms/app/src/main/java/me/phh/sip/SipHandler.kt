@@ -1092,7 +1092,8 @@ a=sendrecv
                 // Convert buffer from ByteArray to ShortArray
                 rnnNoise.processFrame(buffer, bufferPostRnnoise)
 
-                val inBufIdx = encoder.dequeueInputBuffer(-1)
+                val inBufIdx = encoder.dequeueInputBuffer(20_000)
+                if (inBufIdx < 0) continue
                 val inBuf = encoder.getInputBuffer(inBufIdx)!!
                 inBuf.clear()
                 inBuf.put(bufferPostRnnoise, 0, nRead)
@@ -1101,8 +1102,10 @@ a=sendrecv
                 encoder.queueInputBuffer(inBufIdx, 0, nRead, System.nanoTime() / 1000, 0)
 
                 val outBufInfo = MediaCodec.BufferInfo()
-                val outBufIdx = encoder.dequeueOutputBuffer(outBufInfo, 0)
-                if (outBufIdx >= 0) {
+                while (true) {
+                    val outBufIdx = encoder.dequeueOutputBuffer(outBufInfo, 0)
+                    if (outBufIdx == MediaCodec.INFO_TRY_AGAIN_LATER) break
+                    if (outBufIdx < 0) continue // format or buffers changed
                     val outBuf = encoder.getOutputBuffer(outBufIdx)!!
 
                     val encoderData = ByteArray(outBufInfo.size)
@@ -1603,8 +1606,11 @@ a=sendrecv
         safeThread {
             currentCall!!.rtpSocket.soTimeout = 500
             val minBufferSize = AudioTrack.getMinBufferSize(8000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val audioTrack = AudioTrack(AudioManager.STREAM_VOICE_CALL, 8000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, minBufferSize, AudioTrack.MODE_STREAM)
+            val audioTrack = AudioTrack(AudioManager.STREAM_VOICE_CALL, 8000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, minBufferSize * 2, AudioTrack.MODE_STREAM)
             audioTrack.play()
+            var received = 0
+            var decoded = 0
+            var played = 0
 
             val decoder = MediaCodec.createDecoderByType("audio/3gpp")
             val mediaFormat = MediaFormat.createAudioFormat("audio/3gpp", 8000, 1)
@@ -1625,6 +1631,7 @@ a=sendrecv
                 // Check RTP payload type
                 val pt = dgramBuf[1].toUByte().toInt() and 0x7f
                 if (pt != currentCall!!.amrTrack) continue
+                received++
 
                 val ft = (((dgramBuf[12].toInt() and 7) shl 1) or ((dgramBuf[13].toInt() and 0x80) shr 7))
 
@@ -1643,25 +1650,32 @@ a=sendrecv
                     baOs.write(left or right)
                 }
 
-                val inBufIndex = decoder.dequeueInputBuffer(-1)
-                //Rlog.d(TAG, "Got decoding input buffer $inBufIndex")
-                val inBuf = decoder.getInputBuffer(inBufIndex)!!
-                val data = baOs.toByteArray()
-                inBuf.clear()
-                inBuf.put(data)
-                decoder.queueInputBuffer(inBufIndex, 0, data.size, 0, 0)
+                // Never wait forever here: this thread also empties the output, and the decoder takes
+                // no input while its output is full
+                val inBufIndex = decoder.dequeueInputBuffer(20_000)
+                if (inBufIndex >= 0) {
+                    val inBuf = decoder.getInputBuffer(inBufIndex)!!
+                    val data = baOs.toByteArray()
+                    inBuf.clear()
+                    inBuf.put(data)
+                    decoder.queueInputBuffer(inBufIndex, 0, data.size, 0, 0)
+                    decoded++
+                }
 
                 //TODO: Support DTX (comfort noise frames that don't repeat)
-                //TODO: Can we receive multiple outs per in?
                 val outBufInfo = MediaCodec.BufferInfo()
-                val outBufIndex = decoder.dequeueOutputBuffer(outBufInfo, 0)
-                //Rlog.d(TAG, "Got decoding output buffer $outBufIndex")
-                if (outBufIndex >= 0) {
+                while (true) {
+                    val outBufIndex = decoder.dequeueOutputBuffer(outBufInfo, 0)
+                    if (outBufIndex == MediaCodec.INFO_TRY_AGAIN_LATER) break
+                    if (outBufIndex < 0) continue // format or buffers changed
                     val outBuf = decoder.getOutputBuffer(outBufIndex)!!
-                    audioTrack.write(outBuf, outBufInfo.size, AudioTrack.WRITE_BLOCKING)
+                    // drop what does not fit, so that a burst does not become a lasting delay
+                    val written = audioTrack.write(outBuf, outBufInfo.size, AudioTrack.WRITE_NON_BLOCKING)
+                    if (written > 0) played += written / 2
                     decoder.releaseOutputBuffer(outBufIndex, false)
                 }
             }
+            Rlog.d(TAG, "Call audio in: $received packets, $decoded decoded, $played samples played")
             audioTrack.stop()
             audioTrack.release()
             decoder.stop()

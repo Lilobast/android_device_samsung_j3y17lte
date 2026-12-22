@@ -17,6 +17,8 @@ enum class SipMethod {
     MESSAGE,
     UPDATE,
     NOTIFY,
+    INFO,
+    REFER,
 }
 
 typealias SipStatusCode = Int
@@ -347,7 +349,9 @@ fun SipReader.parseMessage(): SipMessage? {
         "OPTIONS",
         "MESSAGE",
         "UPDATE",
-        "NOTIFY" ->
+        "NOTIFY",
+        "INFO",
+        "REFER" ->
             return SipRequest(
                 method = SipMethod.valueOf(firstLineSplit[0]),
                 destination = firstLineSplit[1],

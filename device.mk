@@ -248,6 +248,15 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.sensor.accelerometer.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.accelerometer.xml \
     frameworks/native/data/etc/android.hardware.sensor.proximity.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.proximity.xml
 
+# Fully compiled like SystemUI and the launcher: otherwise their first screens run in the
+# interpreter/JIT until the nightly dexopt has a profile
+PRODUCT_DEXPREOPT_SPEED_APPS += \
+    Contacts \
+    Dialer \
+    LatinIME \
+    messaging \
+    Settings
+
 # Proprietary files
 $(call inherit-product, vendor/samsung/j3y17lte/j3y17lte-vendor.mk)
 

@@ -35,4 +35,12 @@ static const std::vector<std::string> cpuInteractivePaths = {
 #define GPU_BOOST_FREQ "666"
 #define GPU_BOOST_DURATION_MS 1500
 
+/* Keep the CPU at 1144 MHz or more while an animation runs: 500 ms after a touch hint, a fling's
+ * length (up to 3 s), 1.5 s from an app launch. The kernel's own touch booster covers only the
+ * touch itself (+300 ms), boostpulse 80 ms. PM QoS device, so thermal limits still win. */
+#define CPU_BOOST_NODE "/dev/cluster0_freq_min"
+#define CPU_BOOST_FREQ 1144000
+#define CPU_BOOST_DURATION_MS 500
+#define CPU_BOOST_LAUNCH_MS 1500
+
 #endif  // SAMSUNG_POWER_H

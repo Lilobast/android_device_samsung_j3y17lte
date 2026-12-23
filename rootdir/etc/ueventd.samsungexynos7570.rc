@@ -7,6 +7,8 @@
 /dev/video2               0660   system     camera
 /dev/video3               0660   system     camera
 /dev/video20              0660   system     system
+# CPU floor held by the power HAL (CPU_BOOST_NODE)
+/dev/cluster0_freq_min    0660   system     system
 # media0 is used for GSC, DECON, etc
 /dev/media0               0660   system     camera
 # media1 is used for DECON Ext WB

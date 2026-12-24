@@ -32,8 +32,7 @@ static const std::vector<std::string> cpuInteractivePaths = {
  * video on screen the stock HWC sends the shade and app layers to the GPU,
  * and the lowest DVFS steps make the shade stutter. */
 #define GPU_BOOST_NODE "/sys/devices/11400000.mali/dvfs_min_lock"
-/* 553, 666 and 830 MHz all run at 0.90 V: the top step finishes each frame sooner at little cost */
-#define GPU_BOOST_FREQ "830"
+#define GPU_BOOST_FREQ "666"
 #define GPU_BOOST_DURATION_MS 1500
 
 /* Keep the CPU at 1144 MHz or more while an animation runs: 500 ms after a touch hint, a fling's

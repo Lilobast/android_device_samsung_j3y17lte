@@ -43,7 +43,7 @@ ro.vendor.camera.external.disable=true
 
 # SIM slots (ro.multisim.simslotcount): set at boot, see "on fs" in init.samsungexynos7570.rc
 
-# VoLTE / Wi-Fi calling toggles are offered whatever the carrier config says (the user still has to turn them on)
+# VoLTE / Wi-Fi calling toggles are offered whatever the carrier config says. Off by default: overlay/packages/apps/CarrierConfig
 persist.dbg.volte_avail_ovr=1
 persist.dbg.wfc_avail_ovr=1
 # Wi-Fi calling runs on the AP (Iwlan app), although the stock RIL is only IRadio 1.2

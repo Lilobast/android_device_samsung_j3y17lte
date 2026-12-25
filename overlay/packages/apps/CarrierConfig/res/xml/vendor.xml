@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<!-- Read after the configuration of the carrier, for every carrier.
+     VoLTE and Wi-Fi calling are experimental on this phone (PhhIms, Iwlan): off until the user turns them on. The
+     switches are always offered: a hidden or fixed one would keep the default. -->
+<carrier_config_list>
+    <carrier_config>
+        <boolean name="enhanced_4g_lte_on_by_default_bool" value="false"/>
+        <boolean name="carrier_default_wfc_ims_enabled_bool" value="false"/>
+        <boolean name="hide_enhanced_4g_lte_bool" value="false"/>
+        <boolean name="editable_enhanced_4g_lte_bool" value="true"/>
+    </carrier_config>
+</carrier_config_list>

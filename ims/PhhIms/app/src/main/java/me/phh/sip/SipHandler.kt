@@ -283,6 +283,79 @@ class SipHandler(val ctxt: Context, val slotId: Int = 0) {
 
     private val connectLock = Any()
 
+    /* The user's switches: VoLTE for the cellular network, Wi-Fi calling for the tunnel. While we are registered the
+     * network sends calls here, so a switch that is off must also mean "not registered". Off until the system tells. */
+    @Volatile private var lteAllowed = false
+    @Volatile private var iwlanAllowed = false
+    // connected to nothing, because the switch for the current network is off
+    @Volatile private var parked = false
+    @Volatile private var poweringOff = false
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    // until when the network believes that we are registered
+    @Volatile private var boundUntil = 0L
+
+    private fun allowedHere() = if (isOverIwlan()) iwlanAllowed else lteAllowed
+    private fun bound() = boundUntil != 0L && SystemClock.elapsedRealtime() < boundUntil
+
+    fun setAllowed(lte: Boolean, iwlan: Boolean) {
+        if (lte == lteAllowed && iwlan == iwlanAllowed) return
+        Rlog.d(TAG, "Allowed: VoLTE $lte, Wi-Fi calling $iwlan")
+        lteAllowed = lte
+        iwlanAllowed = iwlan
+        myHandler.post { applyAllowed() }
+    }
+
+    /** Runs on myHandler only. */
+    private fun applyAllowed() {
+        if (poweringOff) return
+        val wanted = lteAllowed || iwlanAllowed
+        if (networkCallback == null) {
+            if (wanted) getVolteNetwork()
+            return
+        }
+        if (allowedHere()) {
+            cleanups = 0
+            if (parked) startSession(0)
+            else if (imsReady && !reported) {
+                reported = true
+                imsReadyCallback?.invoke()
+            }
+            return
+        }
+        if (callActive()) {
+            myHandler.postDelayed({ applyAllowed() }, 5000)
+            return
+        }
+        if (imsReady) signOff()
+        if (bound()) {
+            // The network still sends calls here: no answer to the sign-off, or registered over a network that is
+            // gone (out of Wi-Fi range). Register once more over this one, only to sign off (see subscribeCallback).
+            if (cleanups < 3) {
+                cleanups++
+                startSession(1000)
+                return
+            }
+            Rlog.w(TAG, "The network does not answer the sign-off, giving up")
+            boundUntil = 0
+        }
+        cleanups = 0
+        closeSession()
+        imsFailureCallback?.invoke()
+        if (wanted) {
+            connectedInterface = if (this::network.isInitialized)
+                connectivityManager.getLinkProperties(network)?.interfaceName else null
+            parked = true
+            Rlog.d(TAG, "Switched off for this network ($connectedInterface), not registering")
+        } else {
+            Rlog.d(TAG, "Switched off, releasing the IMS network")
+            networkCallback?.let { connectivityManager.unregisterNetworkCallback(it) }
+            networkCallback = null
+        }
+    }
+    private var cleanups = 0
+    // told the phone app that we are registered
+    @Volatile private var reported = false
+
     private fun releaseConnection() {
         fun quietly(body: () -> Unit) { try { body() } catch (t: Throwable) { } }
         if (this::plainSocket.isInitialized) quietly { plainSocket.close() }
@@ -301,6 +374,8 @@ class SipHandler(val ctxt: Context, val slotId: Int = 0) {
     private fun closeSession(): Int {
         sessionId++
         connectedInterface = null
+        parked = false
+        reported = false
         imsReady = false
         releaseConnection()
         return sessionId
@@ -318,6 +393,11 @@ class SipHandler(val ctxt: Context, val slotId: Int = 0) {
                 // one at a time: an older attempt first has to notice that it is obsolete
                 synchronized(connectLock) {
                     if (id != sessionId) return@thread
+                    if (!allowedHere() && !bound()) {
+                        myHandler.post { if (id == sessionId) applyAllowed() }
+                        sessionWakeLock.release()
+                        return@thread
+                    }
                     releaseConnection() // what an interrupted attempt left behind
                     akaDigest = initialAkaDigest()
                     registerHeaders = initialRegisterHeaders()
@@ -376,23 +456,32 @@ class SipHandler(val ctxt: Context, val slotId: Int = 0) {
         }, IntentFilter(renewAction), "android.permission.MODIFY_PHONE_STATE", myHandler)
         // the system waits for this before it turns the network off
         ctxt.registerReceiver(object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = signOff()
+            override fun onReceive(context: Context, intent: Intent) {
+                poweringOff = true
+                signOff()
+            }
         }, IntentFilter(Intent.ACTION_SHUTDOWN), null, myHandler)
     }
 
-    /* Power off: without this, the network goes on ringing a phone that is gone until the
-     * registration expires. */
-    private val signedOff = CountDownLatch(1)
+    /* Power off, or switched off: without this, the network goes on ringing us until the registration
+     * expires. */
+    @Volatile private var signedOff = CountDownLatch(1)
     @Volatile private var signingOff = false
     private fun signOff() {
         if (!imsReady || signingOff) return
+        signedOff = CountDownLatch(1)
         signingOff = true
-        Rlog.d(TAG, "Power off, ending the registration")
+        Rlog.d(TAG, "Ending the registration")
         try {
             register(expires = 0)
             if (!signedOff.await(2, TimeUnit.SECONDS)) Rlog.w(TAG, "No answer to the sign-off")
         } catch (t: Throwable) {
             Rlog.w(TAG, "Could not end the registration", t)
+        }
+        if (!poweringOff) {
+            // the connection may close now, that is no reason to register again
+            closeSession()
+            signingOff = false
         }
     }
 
@@ -740,7 +829,7 @@ class SipHandler(val ctxt: Context, val slotId: Int = 0) {
         return true
     }
 
-    fun getVolteNetwork() {
+    private fun getVolteNetwork() {
         // LTE or the Wi-Fi calling tunnel: telephony picks the transport
         Rlog.d(TAG, "Requesting IMS network")
         val request = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_IMS)
@@ -748,8 +837,7 @@ class SipHandler(val ctxt: Context, val slotId: Int = 0) {
         if (telephonyManager.phoneCount > 1)
             request.addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
                 .setNetworkSpecifier(TelephonyNetworkSpecifier.Builder().setSubscriptionId(subId).build())
-        connectivityManager.requestNetwork(request.build(),
-            object : ConnectivityManager.NetworkCallback() {
+        val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onUnavailable() {
                     Rlog.d(TAG, "IMS network unavailable")
                 }
@@ -789,6 +877,8 @@ class SipHandler(val ctxt: Context, val slotId: Int = 0) {
                     if(pcscfs.isNotEmpty() && abandonnedBecauseOfNoPcscf) {
                         abandonnedBecauseOfNoPcscf = false
                         startSession(0)
+                    } else if (parked && allowedHere()) {
+                        startSession(1000)
                     } else if (previous != null && previous != linkProperties.interfaceName) {
                         Rlog.d(TAG, "IMS network moved from $previous to ${linkProperties.interfaceName}")
                         dropCalls()
@@ -806,7 +896,8 @@ class SipHandler(val ctxt: Context, val slotId: Int = 0) {
                     startSession(4000)
                 }
             }
-        )
+        networkCallback = callback
+        connectivityManager.requestNetwork(request.build(), callback)
     }
 
     fun updateCommonHeaders(socket: SipConnection) {
@@ -906,6 +997,7 @@ class SipHandler(val ctxt: Context, val slotId: Int = 0) {
     fun registerCallback(response: SipResponse): Boolean {
         if (signingOff) {
             Rlog.d(TAG, "Sign-off answered with ${response.statusCode}")
+            if (response.statusCode == 200) boundUntil = 0
             signedOff.countDown()
             return false
         }
@@ -943,6 +1035,7 @@ class SipHandler(val ctxt: Context, val slotId: Int = 0) {
         // must not outlive the registration
         val renewIn = maxOf(60L, if (expiry > 4800) expiry - 2400 else expiry / 2)
         Rlog.d(TAG, "Registered for ${expiry}s, renewing in ${renewIn}s")
+        boundUntil = SystemClock.elapsedRealtime() + expiry * 1000
         scheduleRenewal(renewIn)
 
         subscribe()
@@ -990,6 +1083,13 @@ class SipHandler(val ctxt: Context, val slotId: Int = 0) {
             imsFailureCallback?.invoke()
             return true
         }*/
+        if (!allowedHere()) {
+            // only registered to sign off
+            imsReady = true
+            myHandler.post { applyAllowed() }
+            return true
+        }
+        reported = true
         imsReadyCallback?.invoke()
         imsReady = true
         return true

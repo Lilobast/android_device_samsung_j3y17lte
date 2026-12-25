@@ -286,8 +286,12 @@ class PhhMmTelFeature(val slotId: Int) : PhhMmTelFeatureProtected(slotId) {
             notifyIncomingCall(PhoneCall(callProfile, call), Bundle())
         }
 
-        imsService.getRegistration(slotId).onRegistering(REGISTRATION_TECH_LTE)
-        sipHandler.getVolteNetwork()
+        // registers only where the user's VoLTE / Wi-Fi calling switch allows it
+        sipHandler.setAllowed(isVoiceAllowed(REGISTRATION_TECH_LTE), isVoiceAllowed(REGISTRATION_TECH_IWLAN))
+    }
+
+    override fun onVoiceAllowedChanged(lte: Boolean, iwlan: Boolean) {
+        if (isSipStarted) sipHandler.setAllowed(lte, iwlan)
     }
 
     override fun onFeatureRemoved() {

@@ -21,13 +21,8 @@ public class PhhMmTelFeatureProtected extends MmTelFeature {
 	private int currentTech = ImsRegistrationImplBase.REGISTRATION_TECH_LTE;
 	public PhhMmTelFeatureProtected(int slotId) {
 		this.slotId = slotId;
-		// Set what we want to support here.
-		// Android will automatically remove capabilities if
-		// something is missing, so setting too many should not
-		// cause errors
-		this.capabilities =
-			MmTelCapabilities.CAPABILITY_TYPE_VOICE |
-			MmTelCapabilities.CAPABILITY_TYPE_SMS;
+		// Calls only once the system says that the user's switch is on (changeEnabledCapabilities)
+		this.capabilities = MmTelCapabilities.CAPABILITY_TYPE_SMS;
 		this.iwlanCapabilities = this.capabilities;
 	}
 
@@ -36,6 +31,14 @@ public class PhhMmTelFeatureProtected extends MmTelFeature {
 		currentTech = tech;
 		reportCapabilities();
 	}
+
+	public synchronized boolean isVoiceAllowed(int tech) {
+		int caps = tech == ImsRegistrationImplBase.REGISTRATION_TECH_IWLAN ? iwlanCapabilities : capabilities;
+		return (caps & MmTelCapabilities.CAPABILITY_TYPE_VOICE) != 0;
+	}
+
+	// The user's VoLTE / Wi-Fi calling switches changed
+	protected void onVoiceAllowedChanged(boolean lte, boolean iwlan) { }
 
 	private void reportCapabilities() {
 		int current = currentTech == ImsRegistrationImplBase.REGISTRATION_TECH_IWLAN
@@ -72,5 +75,7 @@ public class PhhMmTelFeatureProtected extends MmTelFeature {
 			}
 		});
 		reportCapabilities();
+		onVoiceAllowedChanged(isVoiceAllowed(ImsRegistrationImplBase.REGISTRATION_TECH_LTE),
+			isVoiceAllowed(ImsRegistrationImplBase.REGISTRATION_TECH_IWLAN));
 	}
 }
